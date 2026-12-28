@@ -231,6 +231,7 @@ async function searchView(p) {
     out.querySelector('#more').hidden = shown >= res.total;
   }
   if (res.total) { out.querySelector('#more').addEventListener('click', more); await more(); }
+  if (stale(token)) return;
   sidePanel(q, app.querySelector('#side'));
 }
 
@@ -247,6 +248,7 @@ function card(r) {
 
 async function sidePanel(q, el) {
   const token = viewToken;
+  if (!el) return;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const grp = words.map(w => WORDS[w]).find(Boolean);
   const name = grp ? TAXA[grp] : (/^[A-Z][a-z]+( [a-z]+)?$/.test(q.trim()) ? q.trim() : null);

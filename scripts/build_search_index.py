@@ -13,7 +13,7 @@ Outputs (under data/):
   search/cells.bin.gz         4 bytes per geospatial entry: rows and columns of the 2-degree cells its
                               bounding box overlaps, as on the map (255: not on the map; rules in common.py)
   search/tok/NNN.json         512 buckets of postings: token -> base64 varint gaps (title | other fields)
-  rec/NNN.json.gz             records in blocks of 2048 entries
+  rec/NNNN.json.gz            records in blocks of 512 entries (small blocks keep a page of results light)
 Old buckets and blocks are removed first. Entries listed as out of scope in known_issues.csv get no core-set bonus
 in the ranking.
 An entry's index is the number of its GDC identifier (geospatial) or 300000 plus the number of its
@@ -34,7 +34,7 @@ import pandas as pd
 
 from common import ROOT, boxes, clean_host, flags, items, read_release, spans
 
-BIO_OFF, SHARD, BUCKETS = 300_000, 2048, 512
+BIO_OFF, SHARD, BUCKETS = 300_000, 512, 512
 OUT = ROOT / "data"
 STOP = set("""a an the of and or in on at to for from by with without as is are was were be been this that these
 those its it into over under between during after before per via vs de la le les des du et el en y del der die und
@@ -262,7 +262,7 @@ def main(geo_csv, bio_csv):
         shards[idx // SHARD][idx % SHARD] = rec
     for s, recs in shards.items():
         body = json.dumps(recs, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
-        with open(OUT / "rec" / f"{s:03d}.json.gz", "wb") as f:
+        with open(OUT / "rec" / f"{s:04d}.json.gz", "wb") as f:
             f.write(gzip.compress(body, mtime=0))
     meta = {
         "n": N, "bio_offset": BIO_OFF, "shard": SHARD, "buckets": BUCKETS, "stop": sorted(STOP),

@@ -62,7 +62,7 @@ Bundled inputs in `scripts/inputs/`:
 | `index.html`, `assets/` | The website: styles, scripts, fonts and the d3-geo and d3-array libraries |
 | `data/map/` | Map grid, cell labels, entries listed per cell and summary counts |
 | `data/search/` | Search index: code lists, per-entry attributes and 512 buckets of postings |
-| `data/rec/` | Catalogue records in blocks of 2,048 entries |
+| `data/rec/` | Catalogue records in blocks of 512 entries |
 | `data/manifest.json` | Inputs, software versions and checksums of the data files |
 | `scripts/` | The build scripts, their bundled inputs and pinned package versions |
 | `tests/` | Checks that the browser code reads the data as the build wrote it, and that map and search agree |

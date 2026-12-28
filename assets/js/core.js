@@ -174,7 +174,7 @@ export class Index {
   async records(ids) {
     const m = this.meta || await getJSON('data/search/meta.json');
     const shards = [...new Set(ids.map(i => Math.floor(i / m.shard)))];
-    const got = await Promise.all(shards.map(s => getGz(`data/rec/${String(s).padStart(3, '0')}.json.gz`, true)));
+    const got = await Promise.all(shards.map(s => getGz(`data/rec/${String(s).padStart(4, '0')}.json.gz`, true)));
     const by = Object.fromEntries(shards.map((s, k) => [s, got[k]]));
     return ids.map(i => {
       const r = by[Math.floor(i / m.shard)][String(i % m.shard)];
