@@ -11,6 +11,8 @@ Outputs (under data/):
   search/types.bin.gz         uint16 per entry: data types, as bits
   search/regions.bin.gz       uint32 per entry: continents and oceans, as bits
   search/tok/NNN.json         512 buckets of postings: token -> base64 varint gaps (title | other fields)
+  search/suggest.json.gz      words and phrases of titles with their counts, for suggestions while typing; names written
+                              with inner capitals (CropPol, EuPPollNet) are kept from one title on, with their spelling
   rec/NNNN.json.gz            records in blocks of 512 entries (small blocks keep a page of results light)
 Buckets and blocks of a previous build are removed first. E-mail addresses in creators and titles are not copied. Entries listed as out of scope in known_issues.csv get no core-set bonus
 in the ranking.
@@ -30,7 +32,7 @@ import unicodedata
 import numpy as np
 import pandas as pd
 
-from common import ROOT, boxes, clean_host, flags, items, read_release
+from common import BOX_FLAGS, ROOT, boxes, clean_host, flags, items, read_release
 
 BIO_OFF, SHARD, BUCKETS = 300_000, 512, 512
 OUT = ROOT / "data"
@@ -113,6 +115,55 @@ def no_email(text):
     return re.sub(r"\s+", " ", t).strip(" ;,")
 
 
+def paper_dois(v):
+    """DOIs of the papers that the catalogue links to an entry (related_paper_dois), at most ten."""
+    if not isinstance(v, str):
+        return []
+    out = []
+    for d in re.split(r"[;\s]+", v):
+        d = d.strip().lower()
+        if d.startswith("10.") and "/" in d and d not in out:
+            out.append(d)
+    return out[:10]
+
+
+from config import SUGGEST_MAX, SUGGEST_MIN  # noqa: E402
+
+REGION_ALIAS = {"Antarctic Ocean": "Southern Ocean"}   # the biodiversity release uses both names for one ocean
+NAME_WORD = re.compile(r"\b[A-Za-z][a-z]*[A-Z][A-Za-z0-9]*\b")   # names of datasets and projects, such as CropPol
+
+
+def suggest_terms(titles):
+    """Words of the titles, and phrases of two or three words, with the number of titles that hold them. Phrases do
+    not start or end with a stop word. Words written with a capital after the first letter and a lower-case letter
+    (dataset and project names) are kept whatever their number of titles, with their most common spelling as a
+    third value."""
+    counts, forms = collections.Counter(), collections.defaultdict(collections.Counter)
+    for t in titles:
+        for w in set(NAME_WORD.findall(t)):
+            if len(w) >= 4 and re.search(r"[a-z]", w) and re.search(r"[A-Z]", w[1:]):
+                forms[w.lower()][w] += 1
+        text = unicodedata.normalize("NFKD", t.lower())
+        text = re.sub(r"[\u0300-\u036f]", "", text)
+        words = re.findall(r"[a-z][a-z0-9\-']*[a-z0-9]|[a-z]", text)
+        seen = set()
+        for n in (1, 2, 3):
+            for k in range(len(words) - n + 1):
+                w = words[k:k + n]
+                if w[0] in STOP or w[-1] in STOP or len(w[0]) < 3 or len(w[-1]) < 2:
+                    continue
+                seen.add(" ".join(w))
+        counts.update(seen)
+    out = []
+    for n in (1, 2, 3):
+        terms = [(t, c) for t, c in counts.items() if t.count(" ") == n - 1 and c >= SUGGEST_MIN[n]]
+        out += sorted(terms, key=lambda x: (-x[1], x[0]))[:SUGGEST_MAX[n]]
+    have = {t for t, _ in out}
+    out += [(k, counts[k]) for k in forms if k not in have and counts.get(k)]
+    spelled = {k: f.most_common(1)[0][0] for k, f in forms.items()}
+    return [[t, c, spelled[t]] if t in spelled and spelled[t] != t else [t, c] for t, c in sorted(out, key=lambda x: (-x[1], x[0]))]
+
+
 def codes(values):
     """Sorted code list with the empty value first, so that a missing value keeps code 0."""
     u = [""] + sorted({v for v in values if v})
@@ -133,7 +184,7 @@ def main(geo_csv, bio_csv):
     gtypes = [t for t, _ in collections.Counter(x for v in geo["data_types"] for x in items(v)).most_common()]
     btypes = [t for t, _ in collections.Counter(x for v in bio["data_types"] for x in items(v)).most_common()]
     regions = ["Africa", "Antarctica", "Asia", "Europe", "North America", "Oceania", "South America", "oceans"]
-    regions += sorted({x for v in bio["regions"] for x in items(v)} - set(regions))
+    regions += sorted({REGION_ALIAS.get(x, x) for v in bio["regions"] for x in items(v)} - set(regions))
     realms = ["terrestrial", "marine", "freshwater"]
     hosts, hi = codes(geo["host"])
     repos, ri = codes(bio["repository"])
@@ -189,11 +240,13 @@ def main(geo_csv, bio_csv):
             odd_year = int(r.year_flag == "implausible year")   # flagged by the catalogue, left as published
             if odd_year:
                 year = math.nan
-            kind, issue = flag.get(r.entry_id, ("", ""))
+            kinds, issue = flag.get(r.entry_id, (frozenset(), ""))
             ext = EXTENTS.index(r.extent) if r.extent in EXTENTS else 0
             lic, acc = LIC_MAP.get(r.licence_class, 7), ACC_MAP.get(r.access_route, 0)
-            rg = mask(items(r.regions), RG)
-            rank_core = 0 if kind == "out_of_scope" else core
+            rg = mask([REGION_ALIAS.get(x, x) for x in items(r.regions)], RG)
+            if cat == 1 and kinds & BOX_FLAGS and r.region_basis == "coordinates":
+                rg = 0              # regions derived from a box that is left out as wrong or a placeholder
+            rank_core = 0 if "out_of_scope" in kinds else core
             attr[idx] = [cat | (core << 2) | (ext << 3), year_code(year), lic | (acc << 4), score(rank_core, cit, year)]
             regs[idx] = rg
             title = no_email(str(r.title))
@@ -208,7 +261,7 @@ def main(geo_csv, bio_csv):
                                 int(types[idx]), rli[r.resolution_class], "" if pd.isna(ps) else f"{ps}–{pe}",
                                 lic, acc, link(r.link), box, core,
                                 0 if math.isnan(cit) else int(cit), ext, rg, odd_year, issue,
-                                int(bool(bx["placeholder"].iat[pos]))]
+                                int(bool(bx["placeholder"].iat[pos])), paper_dois(r.related_paper_dois)]
                 extra = " ".join([str(r.keywords) if not pd.isna(r.keywords) else "", " ".join(th), " ".join(dt),
                                   str(r.host) if not pd.isna(r.host) else "", " ".join(items(r.regions))])
             else:
@@ -218,7 +271,7 @@ def main(geo_csv, bio_csv):
                                 ri[r.repository], bci[r.record_class],
                                 int(tags[idx]), int(types[idx]), mask(rl, {k: i for i, k in enumerate(realms)}),
                                 rg, lic, acc, link(r.link), core, 0 if math.isnan(cit) else int(cit), ext, odd_year,
-                                issue, r.tier]
+                                issue, r.tier, paper_dois(r.related_paper_dois)]
                 extra = " ".join([" ".join(GROUP_WORDS.get(g, g.replace("_", " ")) for g in gr),
                                   " ".join(t.replace("_", " ") for t in dt if t != "unclassified"),
                                   " ".join(x for x in rl if x != "not stated"),
@@ -269,15 +322,19 @@ def main(geo_csv, bio_csv):
         "hosts": hosts, "repos": repos, "geo_classes": gclass, "bio_classes": bclass, "resolution": resl,
         "geo_fields": ["title", "creators", "year", "host", "class", "themes", "types", "resolution", "period",
                        "licence", "access", "link", "bbox", "core", "citations", "extent", "regions", "implausible_year",
-                       "issue", "placeholder_box"],
+                       "issue", "placeholder_box", "papers"],
         "bio_fields": ["title", "creators", "year", "repository", "class", "groups", "types", "realms", "regions",
-                       "licence", "access", "link", "core", "citations", "extent", "implausible_year", "issue", "tier"],
-        "flagged": {k: sum(1 for v in flag.values() if v[0] == k) for k in sorted({v[0] for v in flag.values()})},
+                       "licence", "access", "link", "core", "citations", "extent", "implausible_year", "issue", "tier",
+                       "papers"],
+        "flagged": {k: sum(1 for v in flag.values() if k in v[0]) for k in sorted({x for v in flag.values() for x in v[0]})},
     }
     with open(OUT / "search" / "meta.json", "w") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
+    terms = suggest_terms(no_email(t) if isinstance(t, str) else "" for t in pd.concat([geo["title"], bio["title"]]))
+    (OUT / "search" / "suggest.json.gz").write_bytes(gzip.compress(json.dumps(
+        terms, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9, mtime=0))
     print("entries", n_entries, "index size", N, "tokens", sum(len(b) for b in buckets.values()),
-          "frequent tokens dropped", frequent, "shards", len(shards))
+          "frequent tokens dropped", frequent, "shards", len(shards), "suggestion terms", len(terms))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 // GeoBio Atlas map: Leaflet in plate carrée (EPSG:4326) over GBIF base map tiles. Dataset squares, footprints and
-// biodiversity regions are drawn in canvas tiles; GBIF occurrences can be added as a live tile layer.
-import { binSize, capSide, drawSide, FP_ZOOM, pxPerDeg, countBins, binAt, binBox } from './fp.js?v=31c82d1269';
+// biodiversity regions are drawn in canvas tiles; places that entries name are circles with counts; GBIF occurrences
+// are a live tile layer; a species' botanical areas (WCVP) can be shaded.
+import { binSize, capSide, drawSide, FP_ZOOM, pxPerDeg, countBins, binAt, binBox } from './fp.js?v=c99f260c44';
 
 const L = globalThis.L;
 const DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -14,18 +15,26 @@ const GBIF_ATTR = 'Occurrences <a href="https://www.gbif.org/">GBIF.org</a>';
 // Fewer datasets are drawn more transparent, so that the base map shows through and dense areas stand out.
 export const SQ = { breaks: [1, 6, 26, 101, 501, 2501], colors: ['#f39044', '#e07404', '#c45e00', '#a54c00', '#843d00', '#642f00'],
   alpha: [0.62, 0.7, 0.78, 0.85, 0.9, 0.95], labels: ['1–5', '6–25', '26–100', '101–500', '501–2,500', 'more than 2,500'] };
-// Biodiversity regions: one green hue, six classes with breaks taken from the counts on show.
+// Regions named: one green hue, six classes with breaks taken from the counts on show.
 export const RG_COLORS = ['#61ba77', '#44a35e', '#2f8b4b', '#23723b', '#1c5a2e', '#154222'];
 const FP_INK = '#0b3945', SEL = '#d7263d';
+// Botanical areas of a plant species: native (green), introduced (orange), extinct there (grey).
+export const RANGE = { native: '#2f8b4b', introduced: '#e07404', extinct: '#7d8a8f' };
+// Smallest zoom at which places of each kind get a circle.
+const PLACE_ZOOM = { country: 0, marine: 2, physical: 2, ecoregion: 3, state: 3.5 };
+// All GBIF records are drawn from this zoom on (they would cover the whole world view); a searched taxon at any zoom.
+const GBIF_ZOOM = 5;
+const compactN = v => (v >= 1e5 ? `${Math.round(v / 1e3)}K` : v >= 1e4 ? `${+(v / 1e3).toFixed(1)}K` : String(v));
 
 const classOf = (v, breaks) => { let k = -1; for (let i = 0; i < breaks.length; i++) if (v >= breaks[i]) k = i; return k; };
 const wrapLon = lon => ((((lon + 180) % 360) + 360) % 360) - 180;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
+const esc2 = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function baseLayer(key) {
   const style = (BASEMAPS.find(b => b[0] === key) || BASEMAPS[0])[2];
   return L.tileLayer(`https://tile.gbif.org/4326/omt/{z}/{x}/{y}@${RX}x.png?style=${style}`,
-    { tileSize: 512, zoomOffset: -1, minNativeZoom: 1, maxNativeZoom: 17, maxZoom: 17, attribution: BASE_ATTR });
+    { tileSize: 512, zoomOffset: -1, minNativeZoom: 1, maxNativeZoom: 17, maxZoom: 17, attribution: BASE_ATTR, zIndex: 1 });
 }
 
 export function newMap(el, { center = [20, 10], zoom = 1.5, minZoom = 0, interactive = true } = {}) {
@@ -66,15 +75,17 @@ export class Atlas {
   // fp: footprints (fp.js); labels: data/map/labels.json; on: { click(info), move(view), change(state) }
   constructor(el, { fp, labels, state = {}, on = {} }) {
     this.fp = fp; this.labels = labels; this.on = on;
-    this.st = { base: 'light', mode: 'squares', fp: true, cap: true, gbif: false, ...state };
+    this.st = { base: 'light', mode: 'squares', fp: true, cap: true, gbif: true, places: true, ...state };
+    this.placeRows = null; this.placeCounts = null; this.rangeInfo = null;
     this.mask = null; this.regionCounts = null; this.regionBreaks = null; this.taxonKey = null;
     el.innerHTML = `<div class="amap"></div>
       <button class="mtoggle" type="button" aria-expanded="false">Layers</button>
       <div class="mctl" role="group" aria-label="Map layers">
-        <div class="seg sm" role="group" aria-label="What the colours show"><button type="button" data-mode="squares">Datasets</button><button type="button" data-mode="regions">Biodiversity regions</button></div>
+        <div class="seg sm" role="group" aria-label="What the colours show"><button type="button" data-mode="squares">Datasets</button><button type="button" data-mode="regions">Regions named</button></div>
         <label class="msel">Base map <select data-k="base">${BASEMAPS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
         <label class="mchk"><input type="checkbox" data-k="fp"> Footprints from zoom ${FP_ZOOM}</label>
         <label class="mchk"><input type="checkbox" data-k="cap"> Leave large footprints out of the squares</label>
+        <label class="mchk"><input type="checkbox" data-k="places"> Places named by datasets without coordinates</label>
         <label class="mchk"><input type="checkbox" data-k="gbif"> GBIF occurrences (live)</label>
       </div>
       <div class="mleg" aria-live="polite"></div>`;
@@ -86,12 +97,14 @@ export class Atlas {
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
     L.control.scale({ position: 'bottomright', imperial: false, maxWidth: 110 }).addTo(this.map);
     this.base = baseLayer(this.st.base).addTo(this.map);
-    this.data = new CanvasLayer((ctx, t) => this.drawTile(ctx, t), { tileSize: 256, maxZoom: 17, updateWhenZooming: false, keepBuffer: 1, opacity: this.st.mode === 'regions' ? 0.7 : 1 }).addTo(this.map);
+    this.data = new CanvasLayer((ctx, t) => this.drawTile(ctx, t), { tileSize: 256, maxZoom: 17, updateWhenZooming: false, keepBuffer: 1, zIndex: 5, opacity: this.st.mode === 'regions' ? 0.7 : 1 }).addTo(this.map);
+    this.rangeLayer = L.layerGroup().addTo(this.map);
+    this.plLayer = L.layerGroup().addTo(this.map);
     this.hl = L.layerGroup().addTo(this.map);
     this.gbifLayer = null;
     this.bindControls();
     this.map.on('click', e => this.click(e));
-    this.map.on('moveend', () => { this.legend(); this.on.move?.(this.view()); });
+    this.map.on('moveend', () => { this.legend(); this.drawPlaces(); this.on.move?.(this.view()); });
     this.legend();
     if (this.st.gbif) this.setGbif(true);
   }
@@ -105,6 +118,7 @@ export class Atlas {
     c.querySelectorAll('input[type=checkbox]').forEach(x => x.addEventListener('change', () => {
       const k = x.dataset.k;
       if (k === 'gbif') this.setGbif(x.checked);
+      else if (k === 'places') { this.st.places = x.checked; this.drawPlaces(); this.legend(); }
       else { this.st[k] = x.checked; this.data.refresh(); this.legend(); }
       this.on.change?.(this.st);
     }));
@@ -126,10 +140,51 @@ export class Atlas {
     this.st.mode = m;
     this.data.setOpacity(m === 'regions' ? 0.7 : 1);
     this.el.querySelectorAll('.mctl .seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
-    this.data.refresh(); this.legend(); this.on.change?.(this.st);
+    this.data.refresh(); this.drawPlaces(); this.legend(); this.on.change?.(this.st);
   }
 
   setMask(mask) { this.mask = mask; this.data.refresh(); this.legend(); }
+
+  // Places that entries without coordinates name: rows from places.js and the number of such entries per place.
+  setPlaces(rows, counts) { this.placeRows = rows; this.placeCounts = counts; this.drawPlaces(); this.legend(); }
+
+  // Circles at the label point of each place, sized by the number of entries; larger places first, and circles that
+  // would overlap a larger one are left out until the reader zooms in.
+  drawPlaces() {
+    this.plLayer.clearLayers();
+    if (!this.st.places || !this.placeRows || this.st.mode === 'regions') return;
+    const z = this.map.getZoom(), bounds = this.map.getBounds().pad(0.05), c = this.map.getCenter().lng, placed = [], C = this.placeCounts;
+    const cand = this.placeRows.filter(r => C[r.i] > 0 && z >= PLACE_ZOOM[r.kind]).sort((a, b) => C[b.i] - C[a.i]);
+    for (const r of cand) {
+      const ll = L.latLng(r.lat, r.lon + 360 * Math.round((c - r.lon) / 360));
+      if (!bounds.contains(ll)) continue;
+      const pt = this.map.latLngToContainerPoint(ll), n = C[r.i], d = Math.round(20 + 5.5 * Math.log10(n + 1));
+      if (placed.some(([x, y, dd]) => Math.hypot(x - pt.x, y - pt.y) < (d + dd) / 2 + 3)) continue;
+      placed.push([pt.x, pt.y, d]);
+      const m = L.marker(ll, { icon: L.divIcon({ className: 'pcw', html: `<span class="pc k-${r.kind}" style="width:${d}px;height:${d}px">${compactN(n)}</span>`, iconSize: [d, d] }),
+        title: `${r.name}: ${fmt(n)} entries name it and have no coordinates`, alt: r.name, riseOnHover: true });
+      m.on('click', () => this.on.place?.(r));
+      m.addTo(this.plLayer);
+      if (placed.length >= 240) break;
+    }
+  }
+
+  // Shade botanical areas: features [{ rings, status }] with status native, introduced or extinct.
+  setRange(features, info = null) {
+    this.rangeLayer.clearLayers();
+    this.rangeInfo = info;
+    for (const f of features || []) {
+      const col = RANGE[f.status] || RANGE.native;
+      L.polygon(f.rings, { color: col, weight: 1, opacity: 0.9, fillColor: col, fillOpacity: f.status === 'extinct' ? 0.2 : 0.38, dashArray: f.doubtful ? '4 4' : null, interactive: false }).addTo(this.rangeLayer);
+    }
+    this.legend();
+  }
+
+  // Outline of a place (rings of [lat, lon]).
+  highlightRings(rings) {
+    this.hl.clearLayers();
+    if (rings && rings.length) L.polygon(rings, { color: SEL, weight: 2.5, fill: false, interactive: false }).addTo(this.hl);
+  }
 
   // counts: biodiversity entries per region key (labels.keys); classes are log steps between the smallest and
   // largest count above zero.
@@ -148,9 +203,10 @@ export class Atlas {
     this.st.gbif = on; this.taxonKey = taxonKey;
     if (this.gbifLayer) { this.map.removeLayer(this.gbifLayer); this.gbifLayer = null; }
     if (on) {
-      const tk = taxonKey ? `&taxonKey=${taxonKey}` : '';
-      this.gbifLayer = L.tileLayer(`https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@${RX}x.png?srs=EPSG:4326&style=purpleYellow.point${tk}`,
-        { tileSize: 512, zoomOffset: -1, minNativeZoom: 1, maxNativeZoom: 17, maxZoom: 17, opacity: 0.8, attribution: GBIF_ATTR }).addTo(this.map);
+      // one taxon: the density tiles; several (a group of families): the ad hoc tiles, which take several keys
+      const keys = taxonKey ? [].concat(taxonKey) : [], tk = keys.map(k => `&taxonKey=${k}`).join('');
+      this.gbifLayer = L.tileLayer(`https://api.gbif.org/v2/map/occurrence/${keys.length > 1 ? 'adhoc' : 'density'}/{z}/{x}/{y}@${RX}x.png?srs=EPSG:4326&style=purpleYellow.point${tk}`,
+        { tileSize: 512, zoomOffset: -1, minNativeZoom: 1, maxNativeZoom: 17, maxZoom: 17, minZoom: taxonKey ? 0 : GBIF_ZOOM, opacity: 0.75, zIndex: 3, attribution: GBIF_ATTR }).addTo(this.map);
     }
     const box = this.el.querySelector('.mctl input[data-k=gbif]');
     if (box) box.checked = on;
@@ -232,13 +288,16 @@ export class Atlas {
     return [...out.entries()].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(x => x[0]);
   }
 
-  click(e) {
-    const lon = wrapLon(e.latlng.lng), lat = Math.max(-90, Math.min(90, e.latlng.lat)), z = this.tileZoom();
-    const hits = this.st.fp && z >= FP_ZOOM ? this.hitTest(lon, lat) : [];
+  // What a click at a point asks about: footprints under the pointer (from zoom 6), the square, the region cell.
+  infoAt(lon, lat) {
+    lon = wrapLon(lon); lat = Math.max(-90, Math.min(90, lat));
+    const z = this.tileZoom(), hits = this.st.fp && z >= FP_ZOOM ? this.hitTest(lon, lat) : [];
     const b = binSize(z), { i, j } = binAt(lon, lat, b);
     const r = this.labels.res, cell = Math.min(this.labels.nr - 1, Math.floor((90 - lat) / r)) * this.labels.nc + Math.min(this.labels.nc - 1, Math.floor((lon + 180) / r));
-    this.on.click?.({ lon, lat, z, hits, mode: this.st.mode, bin: { i, j, b, box: binBox(i, j, b) }, cell });
+    return { lon, lat, z, hits, mode: this.st.mode, bin: { i, j, b, box: binBox(i, j, b) }, cell };
   }
+
+  click(e) { this.on.click?.(this.infoAt(e.latlng.lng, e.latlng.lat)); }
 
   highlightBox(box, color = SEL) {
     this.hl.clearLayers();
@@ -262,13 +321,15 @@ export class Atlas {
     let html;
     if (this.st.mode === 'regions') {
       const br = this.regionBreaks;
-      html = `<strong>Biodiversity datasets per region</strong>${br ? br.map((v, i) => `<span><i style="background:${RG_COLORS[i]}"></i>${fmt(v)}${i + 1 < br.length ? '–' + fmt(br[i + 1] - 1) : ' or more'}</span>`).join('') : '<span>none</span>'}
-        <small>A region (continent, sea or ocean) takes one colour: the records name regions, not coordinates.</small>`;
+      html = `<strong>Entries per region named</strong>${br ? br.map((v, i) => `<span><i style="background:${RG_COLORS[i]}"></i>${fmt(v)}${i + 1 < br.length ? '–' + fmt(br[i + 1] - 1) : ' or more'}</span>`).join('') : '<span>none</span>'}
+        <small>Entries without coordinates or a named place that name a continent, sea or ocean; each region takes one colour.</small>`;
     } else {
       html = `<strong>Datasets per ${deg(b)} square</strong>${SQ.labels.map((l, i) => `<span><i style="background:${SQ.colors[i]};opacity:${SQ.alpha[i]}"></i>${l}</span>`).join('')}
         <small>A square counts the datasets whose footprint overlaps it${this.st.cap ? `, among footprints up to about ${km(cap)} across; larger ones are listed when you click` : ', whatever their size'}.${z < FP_ZOOM && this.st.fp ? ` Zoom in to level ${FP_ZOOM} to see each footprint.` : ''}</small>`;
     }
-    if (this.st.gbif) html += `<small><i class="gb"></i>GBIF occurrences${this.taxonKey ? ' of the searched group' : ''}, live: purple few, yellow many.</small>`;
+    if (this.st.places && this.st.mode !== 'regions' && this.placeRows) html += `<small><i class="pcl"></i>Circles: entries without coordinates that name the place (country, state, landform, sea or ecoregion); click one to list them.</small>`;
+    if (this.st.gbif) html += `<small><i class="gb"></i>${this.taxonKey ? 'GBIF occurrences of the searched taxon' : `GBIF occurrences from zoom ${GBIF_ZOOM}`}, live: purple few, yellow many; zoom in to see single records.</small>`;
+    if (this.rangeInfo) html += `<small><i style="background:${RANGE.native}"></i>native <i style="background:${RANGE.introduced}"></i>introduced <i style="background:${RANGE.extinct}"></i>extinct: botanical areas of ${esc2(this.rangeInfo)} (WCVP).</small>`;
     box.innerHTML = html;
   }
 

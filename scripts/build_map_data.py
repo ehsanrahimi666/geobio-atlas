@@ -1,16 +1,21 @@
 """Build the map data of GeoBio Atlas: the counts quoted on the site, the cell labels and the biodiversity regions.
 
 Inputs:  catalogue.csv.gz of the geodata catalogue 1.0.0 and of the biodiversity catalogue 1.0.1 (paths on the command
-         line, checked against the release checksums); work/cell_labels.json from scripts/project_world.mjs;
-         scripts/inputs/known_issues.csv.
+         line, checked against the release checksums); README.md and MANIFEST.csv of the geodata release, in the folder
+         of its catalogue (the number of series items, which the README states); work/cell_labels.json from
+         scripts/project_world.mjs; scripts/inputs/known_issues.csv and wrong_parts.csv.
 Outputs: work/map/stats.json and grid.json, packed into data/map/ by scripts/pack_map_data.py.
 Regions: each 2-degree cell carries its land or water label and a biodiversity key: its continent, or its sea and
          ocean, with the counts of the biodiversity entries that name any of them (global entries counted apart).
          The footprints of geospatial entries are written by scripts/build_footprints.py.
 Run:     python3 scripts/build_map_data.py GEO_CSV BIO_CSV
 """
+import csv
+import hashlib
 import json
+import re
 import sys
+from pathlib import Path
 
 import pandas as pd
 
@@ -25,6 +30,21 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 def num(s):
     return pd.to_numeric(s, errors="coerce")
+
+
+def series_items(geo_csv):
+    """Items of the series entries (rows of series_items.csv.gz), as the README of the geodata release states; the
+    README and the catalogue are checked against the MD5 sums of the release MANIFEST.csv."""
+    folder = Path(geo_csv).resolve().parent
+    with open(folder / "MANIFEST.csv", newline="", encoding="utf-8") as f:
+        md5 = {r["file"]: r["md5"] for r in csv.DictReader(f)}
+    for name in ("README.md", Path(geo_csv).name):
+        if hashlib.md5((folder / name).read_bytes()).hexdigest() != md5.get(name):
+            sys.exit(f"{folder / name}: checksum differs from MANIFEST.csv of the release")
+    m = re.search(r"series_items\.csv\.gz: the ([\d,]+) items", (folder / "README.md").read_text(encoding="utf-8"))
+    if not m:
+        sys.exit("README.md of the geodata release does not state the number of series items")
+    return int(m.group(1).replace(",", ""))
 
 
 def years(df):
@@ -72,6 +92,7 @@ stats = {
         "wide_crossing_boxes": int(bx["wide_crossing"].sum()),
         "in_bio": int((geo["in_biodiversity_catalogue"] == "True").sum()),
         "years": years(geo),
+        "series_items": series_items(sys.argv[1]),
     },
     "bio": {
         "entries": len(bio), "core": int(bio_core.sum()), "global": int(bio_global.sum()),
@@ -84,7 +105,7 @@ stats = {
         "repositories": vc(bio, "repository", 15, multi=False), "years": years(bio),
         "pathogens_parasites": {"n": int(has_pp.sum()), "no_term": int((has_pp & ~pp_text).sum())},
     },
-    "flagged": {k: sum(1 for v in flag.values() if v[0] == k) for k in sorted({v[0] for v in flag.values()})},
+    "flagged": {k: sum(1 for v in flag.values() if k in v[0]) for k in sorted({x for v in flag.values() for x in v[0]})},
 }
 THEMES = list(stats["geo"]["themes"].keys())
 

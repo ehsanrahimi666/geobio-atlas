@@ -1,9 +1,8 @@
-// GeoBio Atlas core: data loading, the static search index, record decoding and the live services
-// (GBIF, iNaturalist and DataCite APIs, called from the browser).
+// GeoBio Atlas core: data loading, the static search index and record decoding. Live services are in live.js.
 
 export const ROOT = new URL('../../', import.meta.url).href;
 // Build stamp (scripts/stamp_version.py): data and code URLs carry it, so a browser never mixes files of two builds.
-export const VERSION = '31c82d1269';
+export const VERSION = 'c99f260c44';
 const cache = new Map();
 
 export const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -106,9 +105,10 @@ export class Index {
   }
 
   // q: free text (all words must match); f: one value per facet group; inBox: a Set of entries whose footprint
-  // overlaps a box (made by the caller from data/map/fp.bin.gz); regions: entries that are not global and name any of
-  // these continents, seas or oceans (the region facet counts by the same rule).
-  async run({ q = '', f = {}, inBox = null, regions = [] }) {
+  // overlaps a box (made by the caller from data/map/fp.bin.gz); only: a Set of entries to keep (the entries of a
+  // place); regions: entries that are not global and name any of these continents, seas or oceans (the region facet
+  // counts by the same rule).
+  async run({ q = '', f = {}, inBox = null, only = null, regions = [] }) {
     await this.init();
     const m = this.meta, A = this.attr, toks = [...new Set(tokens(q, this.stop))], global = m.extents.indexOf('global');
     if (q.trim() && !toks.length) return { total: 0, ids: [], toks, empty: true, facets: {} };
@@ -131,6 +131,7 @@ export class Index {
       for (let i = 1; i < m.n; i++) if (A[4 * i] & 3) base.push(i);
     }
     if (inBox) base = base.filter(i => inBox.has(i));
+    if (only) base = base.filter(i => only.has(i));
     if (regions.length) {
       let mask = 0;
       for (const name of regions) { const k = m.regions.indexOf(name); if (k >= 0) mask |= 1 << k; }
@@ -172,10 +173,15 @@ export class Index {
     return out;
   }
 
-  async records(ids) {
+  // Records of entries, in the order given. progress(n) is told how many blocks of records have loaded.
+  async records(ids, progress = null) {
     const m = this.meta || await getJSON('data/search/meta.json');
-    const shards = [...new Set(ids.map(i => Math.floor(i / m.shard)))];
-    const got = await Promise.all(shards.map(s => getGz(`data/rec/${String(s).padStart(4, '0')}.json.gz`, true)));
+    const shards = [...new Set(ids.map(i => Math.floor(i / m.shard)))], got = new Array(shards.length);
+    let done = 0;
+    for (let k = 0; k < shards.length; k += 12) {
+      await Promise.all(shards.slice(k, k + 12).map((s, j) => getGz(`data/rec/${String(s).padStart(4, '0')}.json.gz`, true).then(x => { got[k + j] = x; done++; })));
+      if (progress && shards.length > 12) progress(`${Math.round(100 * done / shards.length)}%`);
+    }
     const by = Object.fromEntries(shards.map((s, k) => [s, got[k]]));
     return ids.map(i => {
       const r = by[Math.floor(i / m.shard)][String(i % m.shard)];
@@ -187,16 +193,16 @@ export class Index {
     const url = r[11].startsWith('d:') ? 'https://doi.org/' + r[11].slice(2) : r[11];
     const doi = r[11].startsWith('d:') ? r[11].slice(2) : '';
     if (i < m.bio_offset) {
-      const [title, creators, year, host, cls, th, ty, res, period, lic, acc, , bbox, core, cit, ext, rg, odd, issue, placeholder] = r;
+      const [title, creators, year, host, cls, th, ty, res, period, lic, acc, , bbox, core, cit, ext, rg, odd, issue, placeholder, papers] = r;
       return { i, id: 'GDC' + String(i).padStart(7, '0'), cat: 1, title, creators, year, odd: !!odd, issue: issue || '', placeholder: !!placeholder,
         host: m.hosts[host], cls: m.geo_classes[cls], tags: bits(th, m.themes), types: bits(ty, m.geo_types), res: m.resolution[res], period,
-        lic: m.licences[lic], acc: m.access[acc], url, doi, bbox, core, cit, citSource: 'DataCite', ext: m.extents[ext], regions: bits(rg, m.regions) };
+        lic: m.licences[lic], acc: m.access[acc], url, doi, bbox, core, cit, citSource: 'DataCite', ext: m.extents[ext], regions: bits(rg, m.regions), papers: papers || [] };
     }
-    const [title, creators, year, repo, cls, gr, ty, realm, rg, lic, acc, , core, cit, ext, odd, issue, tier] = r;
+    const [title, creators, year, repo, cls, gr, ty, realm, rg, lic, acc, , core, cit, ext, odd, issue, tier, papers] = r;
     return { i, id: 'BDC-' + String(i - m.bio_offset).padStart(6, '0'), cat: 2, title, creators, year, odd: !!odd, issue: issue || '', host: m.repos[repo],
       cls: m.bio_classes[cls], tags: bits(gr, m.groups), types: bits(ty, m.bio_types), realms: bits(realm, m.realms),
       regions: bits(rg, m.regions), lic: m.licences[lic], acc: m.access[acc], url, doi, core, cit,
-      citSource: tier === 'A_repository' ? 'DataCite' : 'DataCite or the source', ext: m.extents[ext] };
+      citSource: tier === 'A_repository' ? 'DataCite' : 'DataCite or the source', ext: m.extents[ext], papers: papers || [] };
   }
 
   static indexOf(id, bioOffset = 300000) {
@@ -210,44 +216,3 @@ function bitIdx(mask) {
   for (let k = 0; mask; k++, mask >>>= 1) if (mask & 1) out.push(k);
   return out;
 }
-
-// Live services. iNaturalist asks API clients to keep to about one request per second.
-const memo = new Map();
-let inatNext = 0;
-async function inat(path) {
-  const now = Date.now(), wait = Math.max(0, inatNext - now);
-  inatNext = Math.max(now, inatNext) + 1100;
-  if (wait) await new Promise(res => setTimeout(res, wait));
-  return (await fetchOk('https://api.inaturalist.org/v1/' + path)).json();
-}
-const gbif = async path => (await fetchOk('https://api.gbif.org/v1/' + path)).json();
-const once = (key, fn) => { if (!memo.has(key)) memo.set(key, fn().catch(e => { memo.delete(key); throw e; })); return memo.get(key); };
-
-export const live = {
-  // Counts in a box; a service that does not answer gives null, and the others are kept.
-  cell: (lon0, lat0, lon1, lat1) => once(`cell:${lon0},${lat0},${lon1},${lat1}`, async () => {
-    const wkt = `POLYGON((${lon0} ${lat0},${lon1} ${lat0},${lon1} ${lat1},${lon0} ${lat1},${lon0} ${lat0}))`;
-    const box = `swlat=${lat0}&swlng=${lon0}&nelat=${lat1}&nelng=${lon1}`;
-    const [g, sp, ob] = await Promise.allSettled([
-      gbif(`occurrence/search?geometry=${encodeURIComponent(wkt)}&limit=0`),
-      inat(`observations/species_counts?${box}&quality_grade=research&per_page=6`),
-      inat(`observations?${box}&per_page=0`)]);
-    if (g.status === 'rejected' && sp.status === 'rejected' && ob.status === 'rejected') throw g.reason;
-    const ok = r => r.status === 'fulfilled';
-    return { gbif: ok(g) ? g.value.count : null, species: ok(sp) ? sp.value.total_results : null, obs: ok(ob) ? ob.value.total_results : null,
-      top: ok(sp) ? sp.value.results.map(x => ({ name: x.taxon.name, common: x.taxon.preferred_common_name || '', count: x.count })) : [] };
-  }),
-  taxon: name => once(`taxon:${name}`, async () => {
-    const m = await gbif(`species/match?name=${encodeURIComponent(name)}&strict=true`);
-    if (!m.usageKey || m.matchType !== 'EXACT') return null;
-    const occ = await gbif(`occurrence/search?taxonKey=${m.usageKey}&limit=0`);
-    let t = null, rg = null;
-    try {
-      const res = (await inat(`taxa?q=${encodeURIComponent(name)}&per_page=5`)).results || [];
-      t = res.find(x => x.name.toLowerCase() === name.toLowerCase()) || null;
-      if (t) rg = (await inat(`observations?taxon_id=${t.id}&quality_grade=research&per_page=0`)).total_results;
-    } catch (e) { t = null; }
-    return { key: Number(m.usageKey), name: m.scientificName, rank: m.rank, gbif: occ.count, inat: t && { id: Number(t.id), common: t.preferred_common_name || '', rg } };
-  }),
-  datacite: doi => once(`dc:${doi}`, async () => (await fetchOk('https://api.datacite.org/dois/' + encodeURIComponent(doi))).json().then(j => j.data.attributes)),
-};

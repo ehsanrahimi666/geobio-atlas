@@ -1,0 +1,40 @@
+{
+ "ne_10m_admin_0_countries.geojson": {
+  "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson",
+  "sha256": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
+  "licence": "public domain (Natural Earth)"
+ },
+ "ne_10m_admin_1_states_provinces.geojson": {
+  "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson",
+  "sha256": "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5",
+  "licence": "public domain (Natural Earth)"
+ },
+ "ne_10m_geography_regions_polys.geojson": {
+  "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_geography_regions_polys.geojson",
+  "sha256": "b7b26e50ea917d3696aec87f932def2bf5f890f5770e441d59c162c6f4c92a77",
+  "licence": "public domain (Natural Earth)"
+ },
+ "ne_10m_geography_marine_polys.geojson": {
+  "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_geography_marine_polys.geojson",
+  "sha256": "53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c",
+  "licence": "public domain (Natural Earth)"
+ },
+ "Ecoregions2017.zip": {
+  "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
+  "sha256": "be36d6209e443038d02e309f0447c6e7f2a62f5fe60c605ffe90d064952f2a60",
+  "licence": "CC BY 4.0 (Dinerstein et al. 2017, RESOLVE)"
+ },
+ "tdwg_level3.geojson": {
+  "url": "https://raw.githubusercontent.com/tdwg/wgsrpd/52da7828aba9d461dd133c27b3bd7a4407161f54/geojson/level3.geojson",
+  "sha256": "c172bcf6aba20e19477adc60aebf0023068f0175dca8480f0760b090dcf64840",
+  "licence": "TDWG standard WGSRPD (Brummitt 2001); the repository states no licence"
+ },
+ "wcvp.zip": {
+  "url": "https://sftp.kew.org/pub/data-repositories/WCVP/wcvp.zip",
+  "sha256": "d32ea2b3a85e489b14e83bcc9eae7274532e1d113753f7be290d4b2dfde573fa",
+  "licence": "CC BY 3.0 (WCVP version 16, Royal Botanic Gardens, Kew)",
+  "fallback_urls": [
+   "https://sftp.kew.org/pub/data-repositories/WCVP/Archive/wcvp_v16.zip"
+  ]
+ }
+}

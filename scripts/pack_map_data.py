@@ -1,6 +1,7 @@
 """Pack the map data into the files the website loads.
 
-Inputs:  work/map/stats.json and grid.json (scripts/build_map_data.py)
+Inputs:  work/map/stats.json and grid.json (scripts/build_map_data.py), work/map/located.json
+         (scripts/build_location_stats.py)
 Outputs: data/map/labels.json  country, continent, sea or ocean of each 2-degree cell, and the biodiversity region
                                key of each cell (the regions layer and the place names of the side panel);
          data/map/site.json    counts quoted on the site and the biodiversity entries per region key.
@@ -12,7 +13,6 @@ from common import ROOT
 
 D = ROOT / "work/map"
 OUT = ROOT / "data/map"
-SERIES_ITEMS = 1216542        # items of the 3,848 series entries: series_items.csv.gz of the geodata release 1.0.0 (README)
 
 stats, grid = (json.load(open(D / f"{f}.json")) for f in ["stats", "grid"])
 
@@ -35,11 +35,15 @@ g = {
     "key": grid["key"], "keys": [k["regions"] for k in grid["bio_keys"]],
 }
 site = {
-    "stats": stats, "series_items": SERIES_ITEMS, "pathogens": stats["bio"]["pathogens_parasites"],
+    "stats": stats, "series_items": stats["geo"]["series_items"], "pathogens": stats["bio"]["pathogens_parasites"],
     "bio_keys": grid["bio_keys"], "bio_global": grid["bio_global"], "bio_no_region": grid["bio_no_region"],
     "bio_groups": grid["bio_groups"], "bio_types": grid["bio_types"],
     "geo_global": grid["geo_global"], "geo_region_nobox": grid["geo_region_nobox"], "themes": grid["themes"],
 }
+located = json.load(open(D / "located.json", encoding="utf-8"))
+site["located"] = {k: v for k, v in located.items() if k != "plants"}
+site["places_named"] = located["named_only"]
+site["plants"] = located["plants"]
 
 
 def dump(obj, name):

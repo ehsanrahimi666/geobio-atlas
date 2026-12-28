@@ -1,0 +1,5 @@
+entry_id,west,south,east,north,note
+BDC-218666,107.0,44.0,108.0,45.0,"One DataCite box (107–108° E, 44–45° N) has the wrong sign of longitude for the Cloverly sites in Montana; it is not drawn."
+BDC-258553,-70.14,-49.41,-70.14,-49.41,"One DataCite point (70.14° W, 49.41° S) has the wrong sign of longitude for the Kerguelen Islands, the place its record names; it is not drawn."
+BDC-267688,-66.86285,4.35318,-66.86285,4.35318,"One DataCite point (66.86° W, 4.35° N) lies inland in southern Venezuela, away from the coastal waters where the crabs were sampled; it is not drawn."
+BDC-205690,131.02361,-60.0,-37.26667,66.37624,"One DataCite box (131° E eastward to 37° W, 60° S to 66° N) covers the whole Pacific Ocean and more, while the images come from the Clarion-Clipperton Zone; it is not drawn."
