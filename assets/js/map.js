@@ -1,6 +1,6 @@
 // GeoBio Atlas map: Leaflet in plate carrée (EPSG:4326) over GBIF base map tiles. Dataset squares, footprints and
 // biodiversity regions are drawn in canvas tiles; GBIF occurrences can be added as a live tile layer.
-import { binSize, capSide, drawSide, FP_ZOOM, pxPerDeg, countBins, binAt, binBox } from './fp.js?v=bb0500cc1a';
+import { binSize, capSide, drawSide, FP_ZOOM, pxPerDeg, countBins, binAt, binBox } from './fp.js?v=21c4f8a134';
 
 const L = globalThis.L;
 const DPR = Math.min(2, window.devicePixelRatio || 1);

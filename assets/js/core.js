@@ -3,7 +3,7 @@
 
 export const ROOT = new URL('../../', import.meta.url).href;
 // Build stamp (scripts/stamp_version.py): data and code URLs carry it, so a browser never mixes files of two builds.
-export const VERSION = 'bb0500cc1a';
+export const VERSION = '21c4f8a134';
 const cache = new Map();
 
 export const fmt = n => Number(n || 0).toLocaleString('en-US');

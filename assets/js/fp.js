@@ -1,7 +1,7 @@
 // Footprints of the geospatial entries (bounding boxes and points) in a spatial index, the square grid that the map
 // counts them in, and the pairs of entries listed in both catalogues. Files: data/map/fp.bin.gz, twins.bin.gz and
 // fp_meta.json, written by scripts/build_footprints.py.
-import { getGz, getJSON } from './core.js?v=bb0500cc1a';
+import { getGz, getJSON } from './core.js?v=21c4f8a134';
 
 export const GEO_N = 300000;          // geospatial entries have indices below this; biodiversity entries start here
 

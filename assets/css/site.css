@@ -70,7 +70,7 @@ footer a { color: #fff; }
 .atlas .amap { position: absolute; inset: 0; background: #e9eeef; }
 .atlas.tabmap { height: min(72vh, 760px); min-height: 460px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
 .veil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--petrol); }
-.msearch { position: absolute; z-index: 800; top: 14px; left: 14px; width: min(520px, calc(100% - 28px)); }
+.msearch { position: absolute; z-index: 800; top: 14px; left: 14px; width: min(520px, calc(100% - 292px)); }
 .msearch .qbox { box-shadow: 0 6px 22px rgba(6, 30, 38, .18); border-color: transparent; }
 .mctl { position: absolute; z-index: 800; top: 14px; right: 14px; width: 250px; background: rgba(255, 255, 255, .96); border-radius: 12px; box-shadow: 0 6px 22px rgba(6, 30, 38, .16); padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 7px; }
 .mctl .msel { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; }
@@ -234,6 +234,7 @@ pre.code { margin: 0; background: var(--petrol-d); color: #e6f2f4; border-radius
   .mapcol { height: 68vh; min-height: 420px; }
   .mpanel { flex: none; border-left: 0; border-top: 1px solid var(--line); }
   .mctl { width: 210px; }
+  .msearch { width: min(520px, calc(100% - 252px)); }
 }
 @media (max-width: 700px) {
   .wrap { padding: 0 16px; }
