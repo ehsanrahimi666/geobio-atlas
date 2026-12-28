@@ -13,5 +13,6 @@ mkdir -p work
   python3 scripts/pack_map_data.py
   python3 scripts/build_search_index.py "$GEO" "$BIO"
   python3 scripts/write_manifest.py "$GEO" "$BIO"
+  python3 scripts/stamp_version.py
   node tests/test_search.mjs
 } 2>&1 | tee work/build.log

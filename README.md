@@ -44,7 +44,9 @@ scripts/run_all.sh GEO_CATALOGUE_CSV_GZ BIO_CATALOGUE_CSV_GZ
 The script installs the Node packages from `scripts/package-lock.json` and runs, in order,
 `project_world.mjs` (country geometry and cell labels), `build_map_data.py` and `pack_map_data.py` (map grid,
 cell lists and counts), `build_search_index.py` (search index and records) and `write_manifest.py` (checksums of
-every file in `data/` and of the inputs, in `data/manifest.json`), then the tests in `tests/test_search.mjs`. The
+every file in `data/` and of the inputs, in `data/manifest.json`) and `stamp_version.py` (one build code in the URLs
+of the scripts, styles and data files, so that browsers load a new build as a whole), then the tests in
+`tests/test_search.mjs`. The
 build scripts check each catalogue file against the MD5 checksum of its release before reading it.
 
 Bundled inputs in `scripts/inputs/`:

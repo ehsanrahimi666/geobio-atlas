@@ -1,6 +1,6 @@
 // GeoBio Atlas map: Natural Earth countries in the Equal Earth projection (SVG) over a 2-degree grid
 // drawn on a canvas. Drag to pan when zoomed, click or use the arrow keys to select a cell.
-import { getJSON, fmt } from './core.js';
+import { getJSON, fmt } from './core.js?v=a72284f49e';
 
 export const GEO_PAL = ['#eef8c4', '#c7e9b4', '#7fcdbb', '#41b6c4', '#1d91c0', '#225ea8', '#0c2c84'];
 export const BIO_PAL = ['#f7fcb9', '#d9f0a3', '#addd8e', '#78c679', '#41ab5d', '#238443', '#005a32'];

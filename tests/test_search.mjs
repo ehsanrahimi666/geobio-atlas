@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async url => (String(url).startsWith('file:')
-  ? new Response(fs.readFileSync(fileURLToPath(url)))
+  ? new Response(fs.readFileSync(fileURLToPath(String(url).split('?')[0])))
   : realFetch(url));
 const { Index, tokens, fnv, fmt } = await import('../assets/js/core.js');
 const read = p => JSON.parse(fs.readFileSync(new URL(p, import.meta.url)));
@@ -85,4 +85,7 @@ const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8')
 check('index.html states the number of entries', html.includes(fmt(total) + ' entries'), true);
 check('README states the entries of each release', [fmt(site.stats.geo.entries), fmt(site.stats.bio.entries), fmt(total), fmt(site.series_items),
   fmt(site.stats.geo.record_class.series)].every(n => readme.includes(n)), true);
+const stamps = ['../index.html', '../assets/js/app.js', '../assets/js/map.js', '../assets/js/core.js']
+  .flatMap(p => [...fs.readFileSync(new URL(p, import.meta.url), 'utf8').matchAll(/(?:\?v=|VERSION = ')([0-9a-f]{10})/g)].map(m => m[1]));
+check('one build stamp in all script, style and data URLs', [stamps.length, new Set(stamps).size], [7, 1]);
 process.exit(failed ? 1 : 0);

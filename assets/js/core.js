@@ -2,6 +2,8 @@
 // (GBIF, iNaturalist and DataCite APIs, called from the browser).
 
 export const ROOT = new URL('../../', import.meta.url).href;
+// Build stamp (scripts/stamp_version.py): data and code URLs carry it, so a browser never mixes files of two builds.
+export const VERSION = 'a72284f49e';
 const cache = new Map();
 
 export const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -12,12 +14,12 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 
 async function fetchOk(url) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url.replace(ROOT, '')}: HTTP ${r.status}`);
+  if (!r.ok) throw new Error(`${url.replace(ROOT, '').replace(/\?v=\w+$/, '')}: HTTP ${r.status}`);
   return r;
 }
 
 export function getJSON(path) {
-  if (!cache.has(path)) cache.set(path, fetchOk(ROOT + path).then(r => r.json()));
+  if (!cache.has(path)) cache.set(path, fetchOk(`${ROOT}${path}?v=${VERSION}`).then(r => r.json()));
   return cache.get(path);
 }
 
@@ -26,7 +28,7 @@ export function getJSON(path) {
 export function getGz(path, asJson = false) {
   const key = 'gz:' + path;
   if (!cache.has(key)) {
-    cache.set(key, fetchOk(ROOT + path).then(r => r.arrayBuffer()).then(async buf => {
+    cache.set(key, fetchOk(`${ROOT}${path}?v=${VERSION}`).then(r => r.arrayBuffer()).then(async buf => {
       const b = new Uint8Array(buf);
       if (b[0] === 0x1f && b[1] === 0x8b) {
         buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

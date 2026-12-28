@@ -1,6 +1,6 @@
 // GeoBio Atlas: router and pages (explore map, search, dataset page, about).
-import { Index, live, getJSON, fmt, esc, cap, DECADES, safeUrl } from './core.js';
-import { WorldMap, loadGrid, GEO_PAL, BIO_PAL } from './map.js';
+import { Index, live, getJSON, fmt, esc, cap, DECADES, safeUrl } from './core.js?v=a72284f49e';
+import { WorldMap, loadGrid, GEO_PAL, BIO_PAL } from './map.js?v=a72284f49e';
 
 const app = document.getElementById('app');
 const index = new Index();
