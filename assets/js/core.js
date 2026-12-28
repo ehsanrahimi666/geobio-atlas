@@ -3,7 +3,7 @@
 
 export const ROOT = new URL('../../', import.meta.url).href;
 // Build stamp (scripts/stamp_version.py): data and code URLs carry it, so a browser never mixes files of two builds.
-export const VERSION = 'a72284f49e';
+export const VERSION = 'bb0500cc1a';
 const cache = new Map();
 
 export const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -16,6 +16,12 @@ async function fetchOk(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url.replace(ROOT, '').replace(/\?v=\w+$/, '')}: HTTP ${r.status}`);
   return r;
+}
+
+export function getText(path) {
+  const key = 'txt:' + path;
+  if (!cache.has(key)) cache.set(key, fetchOk(`${ROOT}${path}?v=${VERSION}`).then(r => r.text()));
+  return cache.get(key);
 }
 
 export function getJSON(path) {
@@ -99,29 +105,13 @@ export class Index {
     return this.ready;
   }
 
-  // Entries of a 2-degree cell: geospatial entries whose box overlaps it, and biodiversity entries that are not global
-  // and name any of the cell's regions (its continent, or its sea and ocean).
-  async cellSet(cell, regions = []) {
-    const cb = new Uint8Array(await getGz('data/search/cells.bin.gz'));
-    const r = Math.floor(cell / 180), c = cell % 180, out = [];
-    for (let i = 0; i < cb.length / 4; i++) {
-      const r0 = cb[4 * i]; if (r0 === 255 || r < r0) continue;
-      const r1 = cb[4 * i + 1] & 0x7f, cross = cb[4 * i + 1] & 0x80, c0 = cb[4 * i + 2], c1 = cb[4 * i + 3];
-      if (r <= r1 && (cross ? c >= c0 || c <= c1 : c >= c0 && c <= c1)) out.push(i);
-    }
-    let mask = 0;
-    for (const name of regions) { const k = this.meta.regions.indexOf(name); if (k >= 0) mask |= 1 << k; }
-    const global = this.meta.extents.indexOf('global'), A = this.attr;
-    if (mask) for (let i = this.meta.bio_offset; i < this.meta.n; i++) {
-      if ((this.regs[i] & mask) && ((A[4 * i] >> 3) & 7) !== global) out.push(i);
-    }
-    return out;
-  }
-
-  // q: free text (all words must match); f: one value per facet group; cell: 2-degree cell index with its regions.
-  async run({ q = '', f = {}, cell = null, regions = [] }) {
+  // q: free text (all words must match); f: one value per facet group; inBox: a Set of entries whose footprint
+  // overlaps a box (made by the caller from data/map/fp.bin.gz); regions: entries that are not global and name any of
+  // these continents, seas or oceans (the region facet counts by the same rule).
+  async run({ q = '', f = {}, inBox = null, regions = [] }) {
     await this.init();
-    const m = this.meta, A = this.attr, toks = [...new Set(tokens(q, this.stop))];
+    const m = this.meta, A = this.attr, toks = [...new Set(tokens(q, this.stop))], global = m.extents.indexOf('global');
+    if (q.trim() && !toks.length) return { total: 0, ids: [], toks, empty: true, facets: {} };
     let base, inTitle = null;
     if (toks.length) {
       const hit = new Uint8Array(m.n);
@@ -140,10 +130,11 @@ export class Index {
       base = [];
       for (let i = 1; i < m.n; i++) if (A[4 * i] & 3) base.push(i);
     }
-    if (cell !== null) {
-      const inCell = new Uint8Array(m.n);
-      for (const i of await this.cellSet(cell, regions)) inCell[i] = 1;
-      base = base.filter(i => inCell[i]);
+    if (inBox) base = base.filter(i => inBox.has(i));
+    if (regions.length) {
+      let mask = 0;
+      for (const name of regions) { const k = m.regions.indexOf(name); if (k >= 0) mask |= 1 << k; }
+      base = base.filter(i => (this.regs[i] & mask) && ((A[4 * i] >> 3) & 7) !== global);
     }
     const groups = {
       cat: i => [A[4 * i] & 3],
@@ -154,6 +145,7 @@ export class Index {
       lic: i => [A[4 * i + 2] & 15],
       acc: i => [A[4 * i + 2] >> 4],
       decade: i => [decade(A[4 * i + 1])],
+      region: i => (((A[4 * i] >> 3) & 7) === global ? [] : bitIdx(this.regs[i])),
     };
     const active = Object.keys(groups).filter(g => f[g] !== undefined && f[g] !== null && f[g] !== '');
     const facets = Object.fromEntries(Object.keys(groups).map(g => [g, new Map()]));
@@ -171,6 +163,13 @@ export class Index {
     const ids = new Array(key.length);
     for (let j = 0; j < key.length; j++) ids[j] = 1048575 - (key[key.length - 1 - j] % 1048576);
     return { total: ids.length, ids, toks, facets };
+  }
+
+  // Entries per publication year (codes in attr: year - 1899; 0 when missing or implausible).
+  years(ids) {
+    const out = new Map(), A = this.attr;
+    for (const i of ids) { const c = A[4 * i + 1]; out.set(c, (out.get(c) || 0) + 1); }
+    return out;
   }
 
   async records(ids) {
@@ -225,14 +224,18 @@ const gbif = async path => (await fetchOk('https://api.gbif.org/v1/' + path)).js
 const once = (key, fn) => { if (!memo.has(key)) memo.set(key, fn().catch(e => { memo.delete(key); throw e; })); return memo.get(key); };
 
 export const live = {
-  cell: (lon0, lat0, lon1, lat1) => once(`cell:${lon0},${lat0}`, async () => {
+  // Counts in a box; a service that does not answer gives null, and the others are kept.
+  cell: (lon0, lat0, lon1, lat1) => once(`cell:${lon0},${lat0},${lon1},${lat1}`, async () => {
     const wkt = `POLYGON((${lon0} ${lat0},${lon1} ${lat0},${lon1} ${lat1},${lon0} ${lat1},${lon0} ${lat0}))`;
     const box = `swlat=${lat0}&swlng=${lon0}&nelat=${lat1}&nelng=${lon1}`;
-    const [g, sp, ob] = await Promise.all([
+    const [g, sp, ob] = await Promise.allSettled([
       gbif(`occurrence/search?geometry=${encodeURIComponent(wkt)}&limit=0`),
       inat(`observations/species_counts?${box}&quality_grade=research&per_page=6`),
       inat(`observations?${box}&per_page=0`)]);
-    return { gbif: g.count, species: sp.total_results, top: sp.results.map(x => ({ name: x.taxon.name, common: x.taxon.preferred_common_name || '', count: x.count })), obs: ob.total_results };
+    if (g.status === 'rejected' && sp.status === 'rejected' && ob.status === 'rejected') throw g.reason;
+    const ok = r => r.status === 'fulfilled';
+    return { gbif: ok(g) ? g.value.count : null, species: ok(sp) ? sp.value.total_results : null, obs: ok(ob) ? ob.value.total_results : null,
+      top: ok(sp) ? sp.value.results.map(x => ({ name: x.taxon.name, common: x.taxon.preferred_common_name || '', count: x.count })) : [] };
   }),
   taxon: name => once(`taxon:${name}`, async () => {
     const m = await gbif(`species/match?name=${encodeURIComponent(name)}&strict=true`);

@@ -1,8 +1,8 @@
 """Stamp the build: write one version code into the URLs of the site's scripts, styles and data files.
 
-The code is the first 10 hex digits of a SHA-256 over data/manifest.json and the site's scripts and styles (with
-their stamps blanked), so it changes whenever data or code change. Browsers then load a new build as a whole and
-never mix cached files of two builds. Files changed: index.html, assets/js/app.js, map.js and core.js.
+The code is the first 10 hex digits of a SHA-256 over data/manifest.json, the site's scripts and styles and the about
+page text (with their stamps blanked), so it changes whenever data or code change. Browsers then load a new build as
+a whole and never mix cached files of two builds. Files changed: index.html and the scripts in assets/js/.
 Run: python3 scripts/stamp_version.py (after write_manifest.py)
 """
 import hashlib
@@ -10,9 +10,9 @@ import re
 
 from common import ROOT
 
-FILES = ["index.html", "assets/js/app.js", "assets/js/map.js", "assets/js/core.js"]
-HASHED = ["data/manifest.json", "assets/js/app.js", "assets/js/map.js", "assets/js/core.js", "assets/css/site.css",
-          "assets/css/fonts.css", "index.html"]
+JS = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "assets/js").glob("*.js"))
+FILES = ["index.html", *JS]
+HASHED = ["data/manifest.json", *JS, "assets/css/site.css", "assets/css/fonts.css", "index.html", "content/about.html"]
 STAMP = re.compile(r"(\?v=|VERSION = ')[0-9a-f]{10}")
 
 h = hashlib.sha256()

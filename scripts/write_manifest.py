@@ -30,6 +30,7 @@ manifest = {
         "bio_catalogue": {"release": "10.5281/zenodo.25175188", "md5": MD5["bio"], "sha256": sha256(sys.argv[2])},
         "bundled": {str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "scripts/inputs").iterdir()) if p.is_file()},
     },
+    "vendored": {str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "assets/vendor").iterdir()) if p.is_file()},
     "software": {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
                  **{k.split("node_modules/")[-1]: v["version"] for k, v in lock.items() if k.startswith("node_modules/")}},
     "files": [{"path": str(p.relative_to(ROOT)), "bytes": p.stat().st_size, "sha256": sha256(p)}

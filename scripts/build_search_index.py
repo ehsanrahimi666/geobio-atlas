@@ -10,11 +10,9 @@ Outputs (under data/):
   search/tags.bin.gz          uint32 per entry: themes (geospatial) or taxon groups (biodiversity), as bits
   search/types.bin.gz         uint16 per entry: data types, as bits
   search/regions.bin.gz       uint32 per entry: continents and oceans, as bits
-  search/cells.bin.gz         4 bytes per geospatial entry: rows and columns of the 2-degree cells its
-                              bounding box overlaps, as on the map (255: not on the map; rules in common.py)
   search/tok/NNN.json         512 buckets of postings: token -> base64 varint gaps (title | other fields)
   rec/NNNN.json.gz            records in blocks of 512 entries (small blocks keep a page of results light)
-Old buckets and blocks are removed first. Entries listed as out of scope in known_issues.csv get no core-set bonus
+Buckets and blocks of a previous build are removed first. E-mail addresses in creators and titles are not copied. Entries listed as out of scope in known_issues.csv get no core-set bonus
 in the ranking.
 An entry's index is the number of its GDC identifier (geospatial) or 300000 plus the number of its
 BDC identifier (biodiversity), so identifiers and indices convert without a lookup table.
@@ -32,7 +30,7 @@ import unicodedata
 import numpy as np
 import pandas as pd
 
-from common import ROOT, boxes, clean_host, flags, items, read_release, spans
+from common import ROOT, boxes, clean_host, flags, items, read_release
 
 BIO_OFF, SHARD, BUCKETS = 300_000, 512, 512
 OUT = ROOT / "data"
@@ -104,13 +102,15 @@ def varint_b64(sorted_ids):
     return base64.b64encode(bytes(out)).decode("ascii")
 
 
-def cell_span(w, s, e, n, cross):
-    """Rows r0-r1 and columns c0-c1 of the cells a box overlaps (common.spans). A box in two parts (across the
-    antimeridian) covers columns c0 to the last and 0 to c1, flagged in the top bit of r1."""
-    r0, r1, parts = spans(w, s, e, n, cross)
-    if len(parts) == 2:
-        return [r0, r1 | 0x80, parts[0][0], parts[1][1]]
-    return [r0, r1, parts[0][0], parts[0][1]]
+EMAIL = re.compile(r"[<(\[]?\s*[\w.+-]+@[\w-]+(?:\.[\w-]+)+\s*[>)\]]?")
+
+
+def no_email(text):
+    """Text without e-mail addresses (and the brackets around them), with spaces tidied."""
+    t = EMAIL.sub(" ", text)
+    t = re.sub(r"\(\s*\)|\[\s*\]|<\s*>", " ", t)
+    t = re.sub(r"\s+([;,.])", r"\1", t)
+    return re.sub(r"\s+", " ", t).strip(" ;,")
 
 
 def codes(values):
@@ -124,7 +124,6 @@ def main(geo_csv, bio_csv):
     print("read", geo.shape, bio.shape)
     bx = boxes(geo)
     flag = flags(geo, bio, bx)
-    use, CROSS = bx["use"].to_numpy(), bx["cross"].to_numpy()
     W, S, E, N_ = (bx[k].to_numpy() for k in ("w", "s", "e", "n"))
     geo["host"] = geo["host"].map(clean_host)
     bio["repository"] = bio["repository"].map(clean_host)
@@ -151,8 +150,6 @@ def main(geo_csv, bio_csv):
     tags = np.zeros(N, dtype=np.uint32)
     types = np.zeros(N, dtype=np.uint16)
     regs = np.zeros(N, dtype=np.uint32)
-    cellbox = np.zeros((int(geo["entry_id"].str[3:].astype(int).max()) + 1, 4), dtype=np.uint8)
-    cellbox[:, 0] = 255
     records = {}
     title_post, extra_post = collections.defaultdict(list), collections.defaultdict(list)
 
@@ -173,7 +170,7 @@ def main(geo_csv, bio_csv):
         return "d:" + u[16:] if isinstance(u, str) and u.startswith("https://doi.org/") else (u or "")
 
     def creators(c):
-        return "" if pd.isna(c) else re.sub(r"\s+", " ", str(c)).strip()[:160]
+        return "" if pd.isna(c) else no_email(str(c))[:160]
 
     def score(core, cit, year):
         s = 100 * core + min(60.0, 12 * math.log10(1 + (0 if math.isnan(cit) else cit)))
@@ -184,6 +181,7 @@ def main(geo_csv, bio_csv):
     def year_code(year):
         return 0 if math.isnan(year) else int(min(255, max(1, year - 1899)))
 
+    assert max(int(e[3:]) for e in geo["entry_id"]) < BIO_OFF, "geospatial entry numbers reach the biodiversity offset"
     for cat, df in [(1, geo), (2, bio)]:
         for pos, r in enumerate(df.itertuples(index=False)):
             idx = int(r.entry_id[3:]) if cat == 1 else BIO_OFF + int(r.entry_id[4:])
@@ -198,14 +196,12 @@ def main(geo_csv, bio_csv):
             rank_core = 0 if kind == "out_of_scope" else core
             attr[idx] = [cat | (core << 2) | (ext << 3), year_code(year), lic | (acc << 4), score(rank_core, cit, year)]
             regs[idx] = rg
-            title = re.sub(r"\s+", " ", str(r.title)).strip()
+            title = no_email(str(r.title))
             if cat == 1:
                 th, dt = items(r.themes), items(r.data_types)
                 tags[idx], types[idx] = mask(th, TI), mask(dt, YG)
                 has_box = bool(bx["has_box"].iat[pos])
                 box = [round(float(v), 2) for v in (W[pos], S[pos], E[pos], N_[pos])] if has_box else 0
-                if use[pos]:
-                    cellbox[idx] = cell_span(W[pos], S[pos], E[pos], N_[pos], CROSS[pos])
                 ps, pe = r.period_start, r.period_end
                 records[idx] = [title[:140], creators(r.creators), "" if pd.isna(r.year) else r.year,
                                 hi[r.host], gci[r.record_class], int(tags[idx]),
@@ -254,7 +250,7 @@ def main(geo_csv, bio_csv):
     for b in range(BUCKETS):
         with open(OUT / "search" / "tok" / f"{b:03d}.json", "w") as f:
             json.dump(buckets.get(b, {}), f, separators=(",", ":"), sort_keys=True)
-    for name, arr in [("attr", attr), ("tags", tags), ("types", types), ("regions", regs), ("cells", cellbox)]:
+    for name, arr in [("attr", attr), ("tags", tags), ("types", types), ("regions", regs)]:
         with open(OUT / "search" / f"{name}.bin.gz", "wb") as f:
             f.write(gzip.compress(arr.astype(arr.dtype.newbyteorder("<")).tobytes(), mtime=0))
     shards = collections.defaultdict(dict)

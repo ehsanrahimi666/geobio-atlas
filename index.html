@@ -3,26 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GeoBio Atlas: geospatial and biodiversity datasets on a world map</title>
-<meta name="description" content="A world map and search engine for the 647,739 entries of two open, versioned catalogues of geospatial and biodiversity datasets, with live species records from GBIF and iNaturalist.">
+<title>GeoBio Atlas: a world map of geospatial and biodiversity datasets</title>
+<meta name="description" content="A zoomable world map and search engine for the 647,739 entries of two open, versioned catalogues of geospatial and biodiversity datasets, with live species records from GBIF and iNaturalist.">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/css/fonts.css?v=a72284f49e">
-<link rel="stylesheet" href="assets/css/site.css?v=a72284f49e">
-<script src="assets/vendor/d3-array.min.js"></script>
-<script src="assets/vendor/d3-geo.min.js"></script>
-<script type="module" src="assets/js/app.js?v=a72284f49e"></script>
+<link rel="stylesheet" href="assets/vendor/leaflet.css">
+<link rel="stylesheet" href="assets/css/fonts.css?v=bb0500cc1a">
+<link rel="stylesheet" href="assets/css/site.css?v=bb0500cc1a">
+<script src="assets/vendor/leaflet.js"></script>
+<script src="assets/vendor/flatbush.js"></script>
+<script type="module" src="assets/js/app.js?v=bb0500cc1a"></script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="#/"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#fff" stroke-width="2"/><ellipse cx="15" cy="15" rx="6" ry="13" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M2 15h26M5 8h20M5 22h20" stroke="#fff" stroke-width="1.5"/><circle cx="21" cy="10" r="3.2" fill="#f0a487"/></svg><b>GeoBio Atlas</b></a>
-  <nav aria-label="Main"><a href="#/" data-page="explore">Explore map</a><a href="#/search" data-page="search">Search datasets</a><a href="#/about" data-page="about">About and citation</a></nav>
-  <a class="cite" href="#/about">Cite the catalogues</a>
+<header class="top"><div class="bar">
+  <a class="brand" href="#/" aria-label="GeoBio Atlas, home"><svg width="28" height="28" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="15" cy="15" rx="6" ry="13" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 15h26M5 8h20M5 22h20" stroke="currentColor" stroke-width="1.5"/><circle cx="21" cy="10" r="3.2" fill="#e07404"/></svg><b>GeoBio Atlas</b></a>
+  <nav aria-label="Main"><a href="#/" data-page="map">Map</a><a href="#/search" data-page="search">Search</a><a href="#/dashboard" data-page="dashboard">Dashboard</a><a href="#/about" data-page="about">About</a></nav>
 </div></header>
 <main id="app"><div class="wrap section"><p>Loading GeoBio Atlas…</p></div></main>
-<noscript><div class="wrap section"><p>GeoBio Atlas needs JavaScript to draw the map and search the catalogues. The catalogues themselves are on Zenodo: <a href="https://doi.org/10.5281/zenodo.25416037">geospatial</a> and <a href="https://doi.org/10.5281/zenodo.25175188">biodiversity</a>.</p></div></noscript>
+<noscript><div class="wrap section"><p>GeoBio Atlas needs JavaScript to draw the map and search the catalogues. The catalogues are on Zenodo: <a href="https://doi.org/10.5281/zenodo.25416037">geospatial</a> and <a href="https://doi.org/10.5281/zenodo.25175188">biodiversity</a>.</p></div></noscript>
 <footer><div class="wrap">
-  <p><strong style="color:#fff;font-size:17px">GeoBio Atlas</strong><br>Curated by Ehsan Rahimi. <a href="#/about">Who did what</a></p>
-  <p>Base map: Natural Earth (public domain). Live counts: GBIF.org, iNaturalist and DataCite, under their terms of use; the site sets no cookies and loads its fonts from this site. Catalogue files: CC BY 4.0. <a href="https://github.com/ehsanrahimi666/geobio-atlas">Source code</a></p>
+  <p><strong>GeoBio Atlas</strong><br>A world map of open geospatial and biodiversity datasets. <a href="#/about">About the atlas</a></p>
+  <p>Catalogue files: CC BY 4.0. Base map © OpenStreetMap contributors, © OpenMapTiles, tiles from GBIF. Continents of the map cells: mledoze/countries (ODbL 1.0). Live counts from GBIF.org, iNaturalist and DataCite under their terms of use. The site sets no cookies. <a href="https://github.com/ehsanrahimi666/geobio-atlas">Source code</a></p>
 </div></footer>
 </body>
 </html>

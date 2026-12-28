@@ -1,10 +1,9 @@
 // Country geometry and cell labels for GeoBio Atlas.
-// Inputs: Natural Earth countries from the world-atlas package (1:50m and 1:110m) with the ISO codes and UN regions
+// Inputs: Natural Earth countries from the world-atlas package (1:50m) with the ISO codes and UN regions
 //   of the world-countries package (install with `npm ci` in scripts/), and the Natural Earth 1:50m marine areas
 //   (scripts/inputs/ne_50m_geography_marine_polys.geojson, Natural Earth 5.1.2, public domain).
-// Outputs: work/cell_labels.json, the country, continent, sea and ocean of each 2-degree cell (read by
-//   build_map_data.py), and data/map/world110.json, the Equal Earth SVG paths of the 1:110m countries with the
-//   projection used.
+// Output: work/cell_labels.json, the country, continent, sea and ocean of each 2-degree cell (read by
+//   build_map_data.py).
 // Each cell is labelled at its centre with spherical point-in-polygon tests (d3.geoContains), which handle polygons
 // that cross the antimeridian or contain a pole. Continents follow the location: a country that spans two
 // continents is split at the usual boundaries (Russia at 60 degrees E, the Urals; overseas parts by position).
@@ -48,7 +47,6 @@ function continentAt(name, base, lon, lat) {
   if (name === "Chile" && lon < -100) return "Oceania";                               // Easter Island
   return base;
 }
-const SPANS = { "Russia": ["Europe", "Asia"], "Kazakhstan": ["Asia", "Europe"], "Turkey": ["Asia", "Europe"], "Egypt": ["Africa", "Asia"] };
 
 // Natural Earth marine areas: [sea named in the biodiversity catalogue, ocean]. The Mediterranean is a region of its
 // own in that catalogue; the Black Sea and the Caspian Sea have no region there. Arctic seas, Hudson Bay and Baffin
@@ -167,20 +165,3 @@ fs.writeFileSync(at("work/cell_labels.json"), JSON.stringify({
 }));
 console.log("cells", cells.length, "land", cells.filter(x => x[0]).length, "water", cells.filter(x => x[2]).length,
   "water labelled from neighbouring points", fromNeighbours, "unlabelled", unlabelled);
-
-// ---------------------------------------------------------------- 1:110m map for the browser
-const t110 = atlas("110m");
-const fc = tj.feature(t110, t110.objects.countries);
-const W = 1000, H = 487;
-const proj = d3.geoEqualEarth().fitExtent([[2, 2], [W - 2, H - 2]], { type: "Sphere" });
-const svgPath = d3.geoPath(proj).digits(1);
-const out = {
-  w: W, h: H, scale: proj.scale(), translate: proj.translate(),
-  sphere: svgPath({ type: "Sphere" }), graticule: svgPath(d3.geoGraticule10()),
-  countries: fc.features.map(f => {
-    const name = f.properties.name, c = countryContinent(f);
-    return { id: f.id || "", n: name, c: SPANS[name] || (c ? [c] : []), d: svgPath(f) };
-  }).filter(x => x.d),
-};
-fs.writeFileSync(at("data/map/world110.json"), JSON.stringify(out));
-console.log("countries", out.countries.length, "without continent", out.countries.filter(x => !x.c.length).length);
