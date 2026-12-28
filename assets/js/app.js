@@ -1,7 +1,7 @@
 // GeoBio Atlas: router and pages (map, search, dashboard, dataset page, about).
-import { Index, live, getJSON, getText, fmt, esc, cap, DECADES, safeUrl } from './core.js?v=21c4f8a134';
-import { loadFootprints, entriesIn, bySize, footprint, geoMask, capSide, GEO_N, FP_ZOOM } from './fp.js?v=21c4f8a134';
-import { Atlas, miniMap } from './map.js?v=21c4f8a134';
+import { Index, live, getJSON, getText, fmt, esc, cap, DECADES, safeUrl } from './core.js?v=31c82d1269';
+import { loadFootprints, entriesIn, bySize, footprint, geoMask, capSide, GEO_N, FP_ZOOM } from './fp.js?v=31c82d1269';
+import { Atlas, miniMap } from './map.js?v=31c82d1269';
 
 const app = document.getElementById('app');
 const index = new Index();

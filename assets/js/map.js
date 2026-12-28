@@ -1,6 +1,6 @@
 // GeoBio Atlas map: Leaflet in plate carrée (EPSG:4326) over GBIF base map tiles. Dataset squares, footprints and
 // biodiversity regions are drawn in canvas tiles; GBIF occurrences can be added as a live tile layer.
-import { binSize, capSide, drawSide, FP_ZOOM, pxPerDeg, countBins, binAt, binBox } from './fp.js?v=21c4f8a134';
+import { binSize, capSide, drawSide, FP_ZOOM, pxPerDeg, countBins, binAt, binBox } from './fp.js?v=31c82d1269';
 
 const L = globalThis.L;
 const DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -13,7 +13,7 @@ const GBIF_ATTR = 'Occurrences <a href="https://www.gbif.org/">GBIF.org</a>';
 // Dataset squares: one orange hue, six classes (checked for steady lightness steps and contrast on the light base map).
 // Fewer datasets are drawn more transparent, so that the base map shows through and dense areas stand out.
 export const SQ = { breaks: [1, 6, 26, 101, 501, 2501], colors: ['#f39044', '#e07404', '#c45e00', '#a54c00', '#843d00', '#642f00'],
-  alpha: [0.45, 0.58, 0.7, 0.8, 0.88, 0.94], labels: ['1–5', '6–25', '26–100', '101–500', '501–2,500', 'more than 2,500'] };
+  alpha: [0.62, 0.7, 0.78, 0.85, 0.9, 0.95], labels: ['1–5', '6–25', '26–100', '101–500', '501–2,500', 'more than 2,500'] };
 // Biodiversity regions: one green hue, six classes with breaks taken from the counts on show.
 export const RG_COLORS = ['#61ba77', '#44a35e', '#2f8b4b', '#23723b', '#1c5a2e', '#154222'];
 const FP_INK = '#0b3945', SEL = '#d7263d';
@@ -173,7 +173,7 @@ export class Atlas {
       const j0 = Math.max(0, Math.floor((90 - lat0) / b + e)), j1 = Math.min(nrow - 1, Math.ceil((90 - lat0 + span) / b - e) - 1);
       if (i1 >= i0 && j1 >= j0) {
         const counts = countBins(fp, i0, i1, j0, j1, b, this.mask, this.st.cap ? capSide(z) : Infinity), ni = i1 - i0 + 1;
-        const sz = b * k, gap = sz >= 7 ? 1 : 0, dim = z >= FP_ZOOM && this.st.fp ? 0.75 : 1;
+        const sz = b * k, gap = sz >= 7 ? 1 : 0, dim = z >= FP_ZOOM && this.st.fp ? 0.85 : 1;
         for (let r = 0; r <= j1 - j0; r++) for (let c = 0; c < ni; c++) {
           const v = counts[r * ni + c];
           if (!v) continue;
@@ -187,7 +187,7 @@ export class Atlas {
     }
     if (!this.st.fp || z < FP_ZOOM) return;
     const ds = drawSide(z), pad = 8 / k, pts = [];
-    ctx.lineWidth = 1.25; ctx.strokeStyle = FP_INK; ctx.fillStyle = 'rgba(11,57,69,0.07)';
+    ctx.lineWidth = 1.5; ctx.strokeStyle = FP_INK; ctx.fillStyle = 'rgba(11,57,69,0.1)';
     for (const p of fp.index.search(lon0 - pad, lat0 - span - pad, lon0 + span + pad, lat0 + pad)) {
       if ((this.mask && !this.mask[fp.ent[p]]) || fp.side[p] > ds) continue;
       const x = (fp.x0[p] - lon0) * k, y = (lat0 - fp.y1[p]) * k, w = (fp.x1[p] - fp.x0[p]) * k, h = (fp.y1[p] - fp.y0[p]) * k;
@@ -196,7 +196,7 @@ export class Atlas {
       ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
     }
     ctx.fillStyle = FP_INK; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
-    for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(x, y, 4, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+    for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
   }
 
   drawRegions(ctx, { span, lon0, lat0, k }) {
