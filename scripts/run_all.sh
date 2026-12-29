@@ -6,7 +6,8 @@
 # them). The DataCite place names and coordinates of the biodiversity DOIs are read from
 # scripts/inputs/datacite_geo.jsonl.gz (scripts/harvest_datacite_geo.py, harvest of 28 December 2026), and the field
 # sites of CropPol from scripts/inputs/extra_sites.csv (scripts/build_extra_sites.py). The folder of GEO must also hold
-# README.md and MANIFEST.csv of the geodata release (the number of series items).
+# README.md and MANIFEST.csv of the geodata release (the number of series items). The references of the analysis
+# tools are kept in scripts/inputs/references.json (scripts/fetch_references.py) and copied to data/.
 # Requires Python 3.12 or later with scripts/requirements.txt, and Node.js 18 or later. The log goes to work/build.log.
 set -euo pipefail
 GEO=$(realpath "$1"); BIO=$(realpath "$2"); SRC=$(realpath -m "$3")
@@ -20,14 +21,17 @@ mkdir -p work
   python3 scripts/build_footprints.py "$GEO" "$BIO" scripts/inputs/datacite_geo.jsonl.gz
   (cd scripts && python3 build_places.py "$GEO" "$BIO" "$SRC" inputs/datacite_geo.jsonl.gz)
   python3 scripts/build_plants.py "$SRC"
+  python3 scripts/build_towns.py "$SRC"
   python3 scripts/check_coordinates.py "$GEO" "$BIO"
   python3 scripts/check_place_precision.py "$GEO" "$BIO"
   python3 scripts/build_location_stats.py "$GEO" "$BIO" "$SRC"
   python3 scripts/pack_map_data.py
   python3 scripts/build_search_index.py "$GEO" "$BIO"
+  cp scripts/inputs/references.json data/references.json
   python3 scripts/write_manifest.py "$GEO" "$BIO"
   python3 scripts/stamp_version.py
   python3 scripts/check_squares.py "$GEO" "$BIO"
   python3 scripts/check_plants.py "$SRC"
   node tests/test_search.mjs
+  node tests/test_tools.mjs
 } 2>&1 | tee work/build.log

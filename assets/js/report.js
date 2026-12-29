@@ -1,12 +1,19 @@
-// "What is here": the report for a clicked point or square. Catalogue entries with coordinates there, entries that
-// name the places there, continent- or ocean-wide and global entries (all filtered by the current search); live
-// species records from GBIF, iNaturalist and OBIS; the plants of the botanical area (WCVP); and the place itself.
-import { fmt, esc, cap } from './core.js?v=c99f260c44';
-import { entriesIn, bySize, capSide, FP_ZOOM, pxPerDeg } from './fp.js?v=c99f260c44';
-import { loadPlaces, loadMembers, entriesOf, placesAt, kindLabel, F } from './places.js?v=c99f260c44';
-import { occ, species, datasets, inaturalist, obis, wkt, tkParam, IUCN_NAMES, THREAT } from './live.js?v=c99f260c44';
-import { areaPlants, plantRows } from './plants.js?v=c99f260c44';
-import { downloadBox } from './export.js?v=c99f260c44';
+// "What is here": the report for a clicked point or square, and for a drawn area. Catalogue entries with coordinates
+// there, entries that name the places there, continent- or ocean-wide and global entries (all filtered by the current
+// search); records outside the catalogue (Zenodo, DataCite) that name the nearest town; live species records from
+// GBIF, iNaturalist and OBIS; the plants of the botanical area (WCVP); analysis tools; and the place itself.
+import { fmt, esc, cap } from './core.js?v=ba8c7c8315';
+import { entriesIn, bySize, capSide, FP_ZOOM, pxPerDeg, partsOf } from './fp.js?v=ba8c7c8315';
+import { loadPlaces, loadMembers, entriesOf, placesAt, kindLabel, F, nearestTown, loadEcoGrid, ecoBox } from './places.js?v=ba8c7c8315';
+import { livePager } from './livesearch.js?v=ba8c7c8315';
+import { pointArea, polygonArea, satelliteTool, modisTool, climateTool, soilTool, setNicheArea, ringKm2, inRing, areaBox } from './tools.js?v=ba8c7c8315';
+import { sentinelTool } from './s2.js?v=ba8c7c8315';
+import { occ, species, datasets, inaturalist, obis, wkt, tkParam, IUCN_NAMES, THREAT } from './live.js?v=ba8c7c8315';
+import { areaPlants, plantRows } from './plants.js?v=ba8c7c8315';
+import { downloadBox } from './export.js?v=ba8c7c8315';
+
+// A coordinate with its hemisphere, e.g. 70.6500° W.
+const hemi = (v, pos, neg) => `${Math.abs(v).toFixed(4)}° ${v < 0 ? neg : pos}`;
 
 const km = deg => { const x = deg * 111.32; return x >= 10 ? `${fmt(Math.round(x))} km` : x >= 1 ? `${x.toFixed(1)} km` : `${Math.round(x * 1000)} m`; };
 const ll = (lat, lon) => `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'E' : 'W'}`;
@@ -65,7 +72,7 @@ export function report(env, info) {
     const tiles = el.querySelector('#rtiles');
     tiles.innerHTML = `<div class="tile"><b>${fmt(total)}</b><span>catalogue datasets that may hold data here${ctx.F && (ctx.F.q || Object.keys(ctx.F.f).length) ? ' and match the search' : ''}</span></div>
       <div class="tile" id="tgbif"><b>…</b><span>GBIF records in ${point ? 'this spot' : 'this square'}</span></div>
-      ${here.botanical ? '<div class="tile" id="tplants"><b>…</b><span>native vascular plant species of the botanical area</span></div>' : ''}`;
+      <div class="tile" id="tout"><b>…</b><span>records outside the catalogue that name the place nearby</span></div>`;
 
     const nm = named.filter(x => x.ids.length);
     const html = [];
@@ -78,10 +85,12 @@ export function report(env, info) {
       '<p class="small muted">Entries without coordinates or a named place that name the continent, sea or ocean; global entries are counted below.</p><div class="rl" data-k="reg"></div>'));
     html.push(sec('rglob', 'Global datasets', glob.length, '<p class="small muted">Entries whose extent is global; they cover every place, so they are listed here and not drawn.</p><div class="rl" data-k="glob"></div>'));
     html.push('<div id="rdl"></div>');
+    html.push(sec('rout', 'Outside the catalogue: Zenodo and DataCite', null, '<p class="small muted">Asking Zenodo and DataCite…</p>'));
+    html.push(sec('rtools', 'Analyse this place', null, toolsHtml(!!here.eco), true));
     html.push(sec('rgbif', 'Species records from GBIF', null, '<p class="small muted">Asking GBIF…</p>', false));
     html.push(sec('rinat', 'Observations on iNaturalist', null, '<p class="small muted">Open to ask iNaturalist.</p>'));
     if (water || here.marine.length) html.push(sec('robis', 'Marine species in OBIS', null, '<p class="small muted">Open to ask OBIS.</p>'));
-    if (here.botanical) html.push(sec('rplants', `Vascular plants of ${esc(here.botanical.name)}`, null, '<p class="small muted">Loading the checklist…</p>'));
+    if (here.botanical) html.push(sec('rplants', `Vascular plants of ${esc(here.botanical.name)}`, null, '<p class="small muted">Open to load the checklist of the botanical area.</p>'));
     html.push(sec('rplace', 'About this place', null, placeBody(here, info)));
     el.querySelector('#rbody').innerHTML = html.join('');
 
@@ -110,7 +119,128 @@ export function report(env, info) {
     const lazy = (id, fn) => { const d = el.querySelector('#' + id); if (d) d.addEventListener('toggle', () => { if (d.open && !d.dataset.done) { d.dataset.done = '1'; fn(d.querySelector('.rbody')); } }); };
     lazy('rinat', body => inatSection(body, box, stale));
     lazy('robis', body => obisSection(body, box, stale));
-    if (here.botanical) plantsSection(el.querySelector('#rplants .rbody'), here.botanical, stale, el.querySelector('#tplants'));
+    if (here.botanical) lazy('rplants', body => plantsSection(body, here.botanical, stale));
+    outsideSection(el.querySelector('#rout'), info.lon, info.lat, here, stale, el.querySelector('#tout'), ctx.F?.q || '');
+    const area = pointArea(info.lon, info.lat, placeName);
+    wireTools(el.querySelector('#rtools .rbody'), area, ctx, here.eco);
+  };
+}
+
+// ---------------------------------------------------------------- analysis tools for a point or an area
+const TOOLS = [['sat', 'Satellite scenes'], ['s2', 'Sentinel-2 index (NDVI …)'], ['modis', 'MODIS time series'], ['clim', 'Climate'], ['soil', 'Soil']];
+function toolsHtml(hasEco, polygon = false) {
+  return `<p class="small muted">Computed live from public services for ${polygon ? 'the drawn area' : 'this point'}; each tool gives a download, a methods paragraph and R and Python code.</p>
+    <div class="tbtns">${TOOLS.map(([k, l]) => `<button type="button" class="pill" data-tool="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+    <div class="tbtns"><span class="small" style="align-self:center">Climatic niche:</span>${polygon || hasEco ? `<button type="button" class="pill" data-niche="A">Use ${polygon ? 'this area' : 'its ecoregion'} as A</button><button type="button" class="pill" data-niche="B">as B</button>` : '<span class="small muted">no ecoregion here</span>'}</div>
+    <div class="tool" hidden></div>`;
+}
+function wireTools(body, area, ctx, eco) {
+  const box = body.querySelector('.tool');
+  body.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    body.querySelectorAll('[data-tool]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    ctx.atlas.setImage?.(null);
+    if (!on) { box.hidden = true; box.innerHTML = ''; return; }
+    b.setAttribute('aria-pressed', 'true'); box.hidden = false;
+    const k = b.dataset.tool;
+    if (k === 'sat') satelliteTool(box, area);
+    else if (k === 's2') sentinelTool(box, area, { onImage: (url, bounds, attribution) => ctx.atlas.setImage?.(url, bounds, attribution) });
+    else if (k === 'modis') modisTool(box, area);
+    else if (k === 'clim') climateTool(box, area);
+    else if (k === 'soil') soilTool(box, area);
+  }));
+  body.querySelectorAll('[data-niche]').forEach(b => b.addEventListener('click', async () => {
+    if (area.kind === 'polygon') { setNicheArea(b.dataset.niche, area); return; }
+    const grid = await loadEcoGrid(), bx = ecoBox(grid, eco.index);
+    if (bx) { setNicheArea(b.dataset.niche, { kind: 'ecoregion', index: eco.index, id: eco.id, name: eco.name, box: bx.slice(0, 4) }); return; }
+    box.hidden = false;
+    box.innerHTML = `<p class="issue">${esc(eco.name)} has no cells in the ecoregion grid of 0.1° (it is smaller than one cell), so it cannot be used for the niche comparison. Draw an area around it instead.</p>`;
+  }));
+}
+
+// ---------------------------------------------------------------- records outside the catalogue
+// Zenodo and DataCite records whose words name the nearest town (within 60 km) or else the state or country. The place
+// is searched as a phrase; a town whose name is also an English word or has three letters or fewer (Nice, Reading, Of)
+// must be named together with its country.
+const phrase = t => `"${String(t).replace(/"/g, '')}"`;
+const withWords = words => (!words ? [] : /["():]|\b(AND|OR|NOT)\b/.test(words) ? [`(${words})`] : words.trim().split(/\s+/));
+async function outsideSection(d, lon, lat, here, stale, tile, words = '') {
+  const body = d.querySelector('.rbody');
+  try {
+    const town = await nearestTown(lon, lat, 60);
+    const place = town ? town.ascii || town.name : here.state?.name || here.country?.name || '';
+    if (!place) { body.innerHTML = '<p class="small muted">No town, state or country here to search for.</p>'; if (tile) tile.querySelector('b').textContent = '–'; return; }
+    const withCountry = town?.common && town.country;
+    const q = [phrase(place), ...(withCountry ? [phrase(town.country)] : []), ...withWords(words)].join(' AND ');
+    body.innerHTML = `<p class="small muted">Datasets, images, videos and software in Zenodo and DataCite whose title, description or keywords name <b>${esc(place)}</b>${withCountry ? ` and <b>${esc(town.country)}</b> (the name of the town is also a common word or very short)` : ''}${words ? ` and contain <b>${esc(words)}</b>` : ''}${town ? ` (the nearest town, ${town.km < 1 ? 'here' : `${Math.round(town.km)} km away`}${town.division ? `, ${esc(town.division)}` : ''})` : ''}. They are not in the catalogue releases; check that they concern this place.</p><div class="olive"></div>`;
+    const pager = livePager(body.querySelector('.olive'), q, { esc, fmt, zenSize: 25, dcSize: 25 });
+    await pager.done;
+    if (stale()) return;
+    const n = (pager.got.totals.zenodo || 0) + (pager.got.totals.datacite || 0);
+    if (tile) { tile.querySelector('b').textContent = fmt(n); tile.querySelector('span').textContent = `records in Zenodo and DataCite that name ${place}${words ? ' and match the search' : ''}`; }
+    d.querySelector('summary').insertAdjacentHTML('beforeend', `<b>${fmt(n)}</b>`);
+  } catch (e) { if (!stale()) body.innerHTML = `<p class="small muted">Zenodo and DataCite could not be asked (${esc(e.message)}).</p>`; }
+}
+
+// ---------------------------------------------------------------- a drawn area
+// The catalogue entries whose footprints touch the polygon, records outside the catalogue, GBIF records inside it and
+// the analysis tools. ring: [[lon, lat], ...], closed.
+const boxHitsRing = ([w, s, e, n], ring) => {
+  if (ring.some(([x, y]) => x >= w && x <= e && y >= s && y <= n)) return true;
+  if ([[w, s], [e, s], [e, n], [w, n], [(w + e) / 2, (s + n) / 2]].some(([x, y]) => inRing(x, y, ring))) return true;
+  const cross = (a, b, c, d) => {
+    const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+  };
+  const edges = [[[w, s], [e, s]], [[e, s], [e, n]], [[e, n], [w, n]], [[w, n], [w, s]]];
+  for (let i = 0; i + 1 < ring.length; i++) for (const [c, d] of edges) if (cross(ring[i], ring[i + 1], c, d)) return true;
+  return false;
+};
+export function areaReport(env, ring) {
+  return async (el, back) => {
+    const { index, fp, ctx } = env, token = ctx.token, a = ctx.atlas, area = polygonArea(ring, 'Drawn area');
+    const km2 = ringKm2(area.ring), [W, S, E, N] = areaBox(area), cx = (W + E) / 2, cy = (S + N) / 2;
+    el.innerHTML = `${back ? '<button class="back" type="button">← Back</button>' : ''}<p class="eyebrow">Drawn area · ${fmt(Math.round(km2 * 10) / 10)} km²</p>
+      <h2 class="ph" id="rname">…</h2><p class="small muted">${ring.length - 1} corners, from ${hemi(W, 'E', 'W')} to ${hemi(E, 'E', 'W')} and from ${hemi(S, 'N', 'S')} to ${hemi(N, 'N', 'S')}.</p>
+      <div class="tiles" id="rtiles"></div><div id="rbody"><p class="small muted">Gathering what is known here…</p></div>`;
+    el.querySelector('.back')?.addEventListener('click', () => { a.showArea(null); a.setImage?.(null); ctx.panel.back(); });
+    const stale = () => token !== env.currentToken() || !el.querySelector('#rbody');
+    let here;
+    try { [here] = await Promise.all([placesAt(cx, cy), index.init()]); } catch (e) { here = { physical: [], marine: [] }; }
+    if (stale()) return;
+    const name = here.state && here.country ? `${here.state.name}, ${here.country.name}` : here.country?.name || here.marine?.[0]?.name || 'Drawn area';
+    el.querySelector('#rname').textContent = name;
+    // footprints up to twice the size of the area count as in it; larger ones are listed as covering it
+    const capv = 2 * Math.max(E - W, N - S);
+    const touches = id => partsOf(fp, id).some(b => boxHitsRing(b, area.ring));
+    const small = bySize(fp, entriesIn(fp, W, S, E, N, { mask: ctx.mask, maxSide: capv })).filter(touches);
+    const large = bySize(fp, entriesIn(fp, W, S, E, N, { mask: ctx.mask, minSide: capv })).filter(touches);
+    const glob = env.globalEntries(ctx.resMask);
+    el.querySelector('#rtiles').innerHTML = `<div class="tile"><b>${fmt(small.length + large.length)}</b><span>catalogue datasets with footprints in the area</span></div>
+      <div class="tile" id="tgbif"><b>…</b><span>GBIF records in the area</span></div><div class="tile" id="tout"><b>…</b><span>records outside the catalogue that name the place nearby</span></div>`;
+    el.querySelector('#rbody').innerHTML = [
+      sec('rtools', 'Analyse this area', null, toolsHtml(false, true), true),
+      sec('rcoord', 'Datasets with coordinates in the area', small.length, `<p class="small muted">Points and footprints that touch the area and are at most about ${km(capv)} across, smallest first.</p><div class="rl" data-k="coord"></div>`, true),
+      large.length ? sec('rlarge', 'Larger footprints that cover it', large.length, '<div class="rl" data-k="large"></div>') : '',
+      sec('rglob', 'Global datasets', glob.length, '<div class="rl" data-k="glob"></div>'),
+      '<div id="rdl"></div>',
+      sec('rout', 'Outside the catalogue: Zenodo and DataCite', null, '<p class="small muted">Asking Zenodo and DataCite…</p>'),
+      sec('rgbif', 'Species records from GBIF', null, '<p class="small muted">Asking GBIF…</p>', true)].join('');
+    const lists = { coord: small, large, glob };
+    el.querySelectorAll('details.rsec').forEach(d => {
+      const b2 = d.querySelector('.rl');
+      if (!b2) return;
+      const fill = () => { if (!b2.dataset.done) { b2.dataset.done = '1'; env.listInto(b2, lists[b2.dataset.k] || [], 'None here.'); } };
+      if (d.open) fill(); else d.addEventListener('toggle', fill, { once: true });
+    });
+    downloadBox(el.querySelector('#rdl'), { title: 'datasets in the drawn area', get: async progress => {
+      const out = [];
+      for (const [title, ids, how] of [['With coordinates in the area', small, 'coordinates'], ['Larger footprints over it', large, 'large footprint']]) if (ids.length) out.push({ title, ...(await env.entryRows(ids, how, progress)) });
+      return out;
+    } });
+    wireTools(el.querySelector('#rtools .rbody'), area, ctx, null);
+    gbifSection(el.querySelector('#rgbif'), area.ring, a.taxonKey || null, false, stale, el.querySelector('#tgbif'), 'in the drawn area');
+    outsideSection(el.querySelector('#rout'), cx, cy, here, stale, el.querySelector('#tout'), ctx.F?.q || '');
   };
 }
 
@@ -140,10 +270,11 @@ function yearsBars(years) {
   const cols = []; for (let y = from; y <= to; y++) cols.push([y, by.get(y) || 0]);
   const max = Math.max(1, ...cols.map(c => c[1]));
   return `<div class="ybars" role="img" aria-label="Records per year">${cols.map(([y, n]) => `<i title="${y}: ${fmt(n)}" style="height:${Math.max(n ? 2 : 0, Math.round(46 * n / max))}px"></i>`).join('')}</div>
-    <p class="small muted" style="margin:2px 0 8px">${from}–${to}, records per year${before ? `; ${fmt(before)} records before ${from}` : ''}. Hover a bar for its count.</p>`;
+    <p class="small muted" style="margin:2px 0 8px">${from}–${to}, records per year${before ? `; ${fmt(before)} record${before === 1 ? '' : 's'} before ${from}` : ''}. Hover a bar for its count.</p>`;
 }
 
-async function gbifSection(d, box, taxonKey, point, stale, tile) {
+async function gbifSection(d, box, taxonKey, point, stale, tile, where = null) {
+  const inWhere = where || (point ? 'at this spot' : 'in this square');
   const body = d.querySelector('.rbody');
   const open = `https://www.gbif.org/occurrence/search?geometry=${encodeURIComponent(wkt(box))}${tkParam(taxonKey, 'taxon_key')}`;
   try {
@@ -151,16 +282,16 @@ async function gbifSection(d, box, taxonKey, point, stale, tile) {
     if (stale()) return;
     if (tile) tile.querySelector('b').textContent = fmt(sm.count);
     d.querySelector('summary').insertAdjacentHTML('beforeend', `<b>${fmt(sm.count)}</b>`);
-    if (!sm.count) { body.innerHTML = `<p class="small">GBIF holds no records with coordinates ${point ? 'at this spot' : 'in this square'}${taxonKey ? ' for the searched taxon' : ''}.</p><div class="links"><a class="pill" href="${open}" target="_blank" rel="noopener">Open in GBIF ↗</a></div>`; return; }
+    if (!sm.count) { body.innerHTML = `<p class="small">GBIF holds no records with coordinates ${inWhere}${taxonKey ? ' for the searched taxon' : ''}.</p><div class="links"><a class="pill" href="${open}" target="_blank" rel="noopener">Open in GBIF ↗</a></div>`; return; }
     const [names, dsets, thr] = await Promise.all([species.names(sm.species.slice(0, 25).map(x => x.key)), datasets.titles(sm.datasets.slice(0, 15).map(x => x.key)), occ.threatened(box, taxonKey).catch(() => null)]);
     if (stale()) return;
     const iucnNames = thr ? await species.names(thr.species.slice(0, 30).map(x => x.key)) : [];
     if (stale()) return;
     const cats = sm.iucn.filter(x => THREAT.includes(x.key) || x.key === 'NT' || x.key === 'EX' || x.key === 'EW');
     const spRows = sm.species.slice(0, 25).map((x, j) => ({ key: x.key, n: x.n, name: names[j]?.canonicalName || names[j]?.scientificName || x.key, family: names[j]?.family || '', kingdom: names[j]?.kingdom || '' }));
-    body.innerHTML = `<p class="small" style="margin:0 0 6px">${fmt(sm.count)} records${taxonKey ? ' of the searched taxon' : ''} with coordinates ${point ? 'within about ' + km((box[2] - box[0]) / 2) + ' of the pointer' : 'in the square'}, from ${fmt(sm.datasets.length >= 50 ? 50 : sm.datasets.length)}${sm.datasets.length >= 50 ? ' or more' : ''} datasets.</p>
+    body.innerHTML = `<p class="small" style="margin:0 0 6px">${fmt(sm.count)} records${taxonKey ? ' of the searched taxon' : ''} with coordinates ${point ? 'within about ' + km((box[2] - box[0]) / 2) + ' of the pointer' : inWhere}, from ${fmt(sm.datasets.length >= 50 ? 50 : sm.datasets.length)}${sm.datasets.length >= 50 ? ' or more' : ''} datasets.</p>
       ${yearsBars(sm.years)}
-      ${cats.length ? `<p class="small" style="margin:6px 0"><b>IUCN Red List:</b> ${cats.map(c => `<span class="iucn i${c.key}">${c.key}</span> ${esc(IUCN_NAMES[c.key])} ${fmt(c.n)} records`).join(' · ')}</p>` : ''}
+      ${cats.length ? `<p class="small" style="margin:6px 0"><b>IUCN Red List:</b> ${cats.map(c => `<span class="iucn i${c.key}">${c.key}</span> ${esc(IUCN_NAMES[c.key])} ${fmt(c.n)} record${c.n === 1 ? '' : 's'}`).join(' · ')}</p>` : ''}
       <h4>Species with most records</h4><div class="rows">${spRows.map(x => `<div class="row"><a href="#/?q=${encodeURIComponent(x.name)}">${esc(x.name)}</a><span class="muted small">${esc(x.family)}</span><span class="num">${fmt(x.n)}</span></div>`).join('')}</div>
       ${thr && thr.species.length ? `<details class="more"><summary>Threatened species recorded here (${fmt(thr.species.length)}${thr.species.length >= 100 ? '+' : ''})</summary><div class="rows">${thr.species.slice(0, 30).map((x, j) => `<div class="row"><a href="${gbifLink(x.key)}" target="_blank" rel="noopener">${esc(iucnNames[j]?.canonicalName || x.key)}</a><span class="muted small">${esc(iucnNames[j]?.family || '')}</span><span class="num">${fmt(x.n)}</span></div>`).join('')}</div><p class="small muted">IUCN categories CR, EN or VU, as GBIF holds them from the IUCN Red List checklist.</p></details>` : ''}
       <h4>Datasets with records here</h4><div class="rows">${sm.datasets.slice(0, 15).map((x, j) => `<div class="row"><a href="https://www.gbif.org/dataset/${esc(x.key)}" target="_blank" rel="noopener">${esc(dsets[j]?.title || x.key)}</a><span class="num">${fmt(x.n)}</span></div>`).join('')}</div>
@@ -219,12 +350,11 @@ async function obisSection(body, box, stale) {
   } catch (e) { if (!stale()) body.innerHTML = `<p class="small muted">OBIS did not answer (${esc(e.message)}). <a href="${url}" target="_blank" rel="noopener">Open the OBIS mapper ↗</a></p>`; }
 }
 
-async function plantsSection(body, area, stale, tile) {
+async function plantsSection(body, area, stale) {
   try {
     const A = await areaPlants(area.code);
     if (stale()) return;
     const native = A.species.filter(s => !(s[2] & 1)), intro = A.species.length - native.length;
-    if (tile) tile.querySelector('b').textContent = fmt(native.length);
     body.closest('details').querySelector('summary').insertAdjacentHTML('beforeend', `<b>${fmt(A.species.length)}</b>`);
     body.innerHTML = `<p class="small">${fmt(native.length)} native and ${fmt(intro)} introduced species in the botanical area <b>${esc(A.name)}</b> (${esc(area.code)}), from the World Checklist of Vascular Plants.</p>
       <input class="pfilter" type="search" placeholder="Filter by name or family" aria-label="Filter the plant list">

@@ -1,9 +1,12 @@
 # GeoBio Atlas
 
 A world map and search engine for the entries of two open catalogues of geospatial and biodiversity datasets. For
-any place on Earth it lists the catalogued datasets that cover it, what GBIF, iNaturalist and OBIS record there and
-which vascular plants the World Checklist of Vascular Plants gives for it, with links to where the data can be
-obtained. The atlas hosts no datasets; it points to their sources.
+any place on Earth, or any area drawn on the map, it lists the catalogued datasets that cover it, newer records in
+Zenodo and DataCite, what GBIF, iNaturalist and OBIS record there and which vascular plants the World Checklist of
+Vascular Plants gives for it, with links to where the data can be obtained. Tools in the page list the satellite
+scenes that exist for the place and compute spectral indices from Sentinel-2, MODIS time series, climate, soil and
+the climatic niche of two areas, each with a methods paragraph and R and Python code. The atlas hosts no datasets;
+it points to their sources and to public services.
 
 **Live site:** https://ehsanrahimi666.github.io/geobio-atlas/
 
@@ -28,8 +31,11 @@ Together they hold 647,739 entries; 17,606 geospatial entries are also biodivers
 
 ## What the site does
 
-- **Map.** A full-screen map in plate carrée (EPSG:4326) over the GBIF base map tiles, with towns, roads and labels
-  at close zoom. Squares count the entries whose footprint overlaps them, from 5° at the lowest zoom level to
+- **Map.** A map in plate carrée (EPSG:4326) that fills the page below a strip of key numbers, with base maps from
+  GBIF (light, streets, atlas, dark), EOX (OpenStreetMap, topography, terrain, Sentinel-2 cloudless 2024, Blue
+  Marble, night lights) and NASA GIBS (hillshade, relief with ocean depth, the latest MODIS image), and overlays of
+  place names and borders, rivers and lakes, and biomes and ecoregions (RESOLVE 2017). Each layer can be turned off,
+  the dataset squares included. Squares count the entries whose footprint overlaps them, from 5° at the lowest zoom level to
   0.0001° at the highest. By default a square counts only footprints at most 16 squares and at most 10° wide and
   tall, so that continent-wide boxes do not fill every square; a map setting counts them too. From zoom level 6
   each point, and each box up to that size, is drawn; larger boxes are listed when you click. Circles mark the places
@@ -37,9 +43,25 @@ Together they hold 647,739 entries; 17,606 geospatial entries are also biodivers
   that have neither coordinates nor a named place but name them. GBIF occurrences can be shown as a live layer.
 - **Click anywhere.** The side panel reports for the point or square clicked: entries with coordinates there; entries
   that name its state, country, landforms, seas or ecoregion; entries placed only by its continent or ocean; global
-  entries (listed once, not again under the places they name); GBIF records with species, years, datasets and IUCN Red List categories, and a table of records;
-  iNaturalist observations; OBIS marine species; the vascular plants of the botanical area (WCVP); and links about
-  the place. Every list can be downloaded as CSV, Excel, tab-separated text, JSON, XML, RIS, BibTeX or Word.
+  entries (listed once, not again under the places they name); records in Zenodo and DataCite that name the nearest
+  town (Natural Earth populated places, within 60 km) or the state; GBIF records with species, years, datasets and
+  IUCN Red List categories, and a table of records; iNaturalist observations; OBIS marine species; the vascular
+  plants of the botanical area (WCVP); the analysis tools; and links about the place. Every list can be downloaded
+  as CSV, Excel, tab-separated text, JSON, XML, RIS, BibTeX or Word.
+- **Draw an area.** An area drawn on the map gets the same report for its outline (catalogue entries whose
+  footprints touch it, GBIF records inside it, records outside the catalogue) and the analysis tools.
+- **Analysis tools.** Satellite scenes (Sentinel-2, Landsat 8 and 9, Sentinel-1, Harmonized Landsat Sentinel-2,
+  MODIS, VIIRS, ECOSTRESS, GEDI, ICESat-2 and SMAP) with dates, cloud cover, tiles and previews, from the Earth
+  Search STAC API and NASA's Common Metadata Repository; NDVI, EVI, SAVI, NDRE, NDWI, NDMI, NBR or NDBI of the area
+  from one Sentinel-2 Level-2A scene, computed in the browser from the scene's cloud-optimised GeoTIFFs (with
+  geotiff.js), drawn on the map and downloadable as GeoTIFF; MODIS NDVI, EVI, land surface temperature, leaf area
+  index, productivity and evapotranspiration from the ORNL DAAC; NASA POWER climate normals with the 19 bioclimatic
+  variables; SoilGrids 2.0 soil properties at six depths from ISRIC's map service; and the climatic niche of two
+  ecoregions or drawn areas (principal component analysis, kernel densities, Schoener's D, Hellinger's I and a
+  permutation test of equivalency). Each tool gives a download, a methods paragraph with references from the DOI
+  registry (`data/references.json`) and R and Python code that repeats it.
+- **Records outside the catalogue.** Every search also asks Zenodo and DataCite for the same words; records with
+  coordinates can be drawn on the map, and the Search page lists them in its own tab, page by page.
 - **Search.** Suggestions while typing (words and phrases of titles, dataset names such as CropPol, places and GBIF
   taxa). Every word must appear in the title, themes, taxon groups, data types, realms, keywords, host or
   repository, or regions of an entry. Results are shown as a list, on the map (with the same click report), as a
@@ -48,16 +70,17 @@ Together they hold 647,739 entries; 17,606 geospatial entries are also biodivers
   group, data type, licence, access, publication year, region, named place and area.
 - **Species.** A scientific name shows its GBIF records on the map and, for a vascular plant species, the botanical
   areas where WCVP records it as native or introduced (downloadable as GeoJSON), with links to GBIF, Plants of the
-  World Online and the IUCN Red List.
-- **Dashboard.** Counts of both catalogues by theme, taxon group, data type, year, host or repository, source,
-  licence, access, extent, resolution and place.
+  World Online and the IUCN Red List, and the list of GBIF datasets that hold its records.
+- **Dashboard.** Links that open the map by theme or taxon group, and counts of both catalogues by theme, taxon
+  group, data type, year, host or repository, source, licence, access, extent, resolution and place.
 - **Dataset pages.** Each entry has a page (for example `#/dataset/BDC-004231`) with its catalogue record, places,
   footprints, live metadata from DataCite (or Crossref, for DOIs registered there), related papers, a location map,
   a link to everything else known at its place and the R code that finds it again.
 
-The site is static: everything it needs is in `data/`. The browser loads the base map tiles from GBIF and calls the
-GBIF, iNaturalist, OBIS, Crossref and DataCite APIs directly when a panel needs them, so these services receive the
-visitor's requests. The site sets no cookies and serves its own fonts. iNaturalist requests are spaced at least one
+The site is static: everything it needs is in `data/`. The browser loads base map tiles from GBIF, EOX and NASA GIBS
+and calls the GBIF, iNaturalist, OBIS, Crossref, DataCite and Zenodo APIs, Earth Search, NASA CMR, the ORNL DAAC
+MODIS service, NASA POWER and ISRIC's map service directly when a panel needs them, and reads Sentinel-2 files from
+Amazon Web Services, so these services receive the visitor's requests (including the coordinates asked about). The site sets no cookies and serves its own fonts. iNaturalist requests are spaced at least one
 second apart.
 
 Not shown: range maps of the IUCN Red List, whose terms of use do not allow its spatial data, or lists made from
@@ -97,19 +120,29 @@ checks them against the SHA-256 checksums in `scripts/inputs/place_sources.json`
    the places their entry names (states, landforms, seas and ecoregions, or countries if it names none of these)
    and that a swap of latitude and longitude, or a change of sign, would put in one of them; the readings are kept in `scripts/checks/coordinate_screen.csv`, and the build stops if a
    footprint read as wrong is still drawn.
-4. `build_plants.py`: the vascular plants of each botanical area and the areas of each species, from WCVP.
+4. `build_plants.py`: the vascular plants of each botanical area and the areas of each species, from WCVP;
+   `build_towns.py`: the towns of Natural Earth's populated places, for the nearest town of a click; a town whose
+   name is one English word or has three letters or fewer is flagged, so that the search for records that name it
+   also names its country.
 5. `build_location_stats.py`, `pack_map_data.py`: how each entry is placed (`data/map/region_only.bin.gz` lists the
    entries placed only by a region), how often coordinates and named countries agree, the verdicts of the read
    sample, and the summary file of the site.
 6. `build_search_index.py`: the search index, records, suggestions and the papers linked to entries.
 7. `write_manifest.py`: checksums of every file in `data/`, of the inputs and of the vendored libraries, and the
    software versions, in `data/manifest.json`.
+   The references of the analysis tools are copied from `scripts/inputs/references.json`, which
+   `scripts/fetch_references.py` builds from the DOI registry (DOIs given, or found by a Crossref search with the
+   first author and year checked).
 8. `stamp_version.py`: one build code in the URLs of the scripts, styles and data files, so that browsers load a
    new build as a whole.
 9. Checks: `check_squares.py` recounts a fixed set of map squares from the release files and the DataCite points by
    brute force; `check_plants.py` recounts plant lists from the WCVP files with the csv module; the tests in
    `tests/test_search.mjs` compare both with the browser code and check place lookups against known geography,
-   suggestions, records, search counts and the numbers stated on the pages.
+   suggestions, records, search counts and the numbers stated on the pages; `tests/test_tools.mjs` checks the
+   bioclimatic variables, niche overlap, UTM and MODIS sinusoidal coordinates (against PROJ), areas, ecoregion
+   boxes, the nearest town and its common-word flag, the Sentinel-2 reflectance parameters and the pixel under each
+   grid cell, the GeoTIFF written for downloads (read back with geotiff.js), the names of two drawn areas in the
+   niche comparison, and that every reference key cited by the tools is in `data/references.json`.
 
 The build scripts check each catalogue file against the MD5 checksum of its release before reading it. The
 parameters of the build (size limits, grid cells, the antimeridian and placeholder rules, the size cap of the
@@ -144,13 +177,14 @@ Bundled inputs in `scripts/inputs/`:
 
 | Path | Contents |
 | --- | --- |
-| `index.html`, `assets/` | The website: styles, scripts, fonts and the Leaflet, Flatbush and fflate libraries |
+| `index.html`, `assets/` | The website: styles, scripts, fonts and the Leaflet, Flatbush, fflate and geotiff.js libraries |
 | `content/about.html` | Text of the About page |
 | `data/map/` | Footprints (`fp.bin.gz`), shared entries (`twins.bin.gz`), cell labels, region keys and summary counts |
-| `data/places/` | Places named by entries (`places.json`, `members.bin.gz`), the 0.05° place grid in 10° tiles, outlines |
+| `data/places/` | Places named by entries (`places.json`, `members.bin.gz`), the 0.05° place grid in 10° tiles, the 0.1° ecoregion grid (`eco01.bin.gz`), outlines, towns (`towns.json.gz`) |
 | `data/plants/` | WCVP species of each botanical area, areas of each species, outlines of the botanical areas |
 | `data/search/` | Search index: code lists, per-entry attributes, buckets of postings and the suggestion terms |
 | `data/rec/` | Catalogue records in blocks of 512 entries |
+| `data/references.json` | References cited by the analysis tools, as the DOI registry formats them |
 | `data/manifest.json` | Inputs, software versions and checksums of the data files and libraries |
 | `scripts/` | The build scripts, their bundled inputs and pinned package versions |
 | `tests/` | Checks that the browser code reads the data as the build wrote it, and that map, lists and search agree |
@@ -183,9 +217,17 @@ Bundled inputs in `scripts/inputs/`:
   continents.
 - Fonts in `assets/fonts/`: Archivo, Inter and JetBrains Mono (SIL Open Font License 1.1, see the licence files
   there), from the Fontsource packages.
-- `assets/vendor/`: Leaflet 1.9.4 (BSD 2-Clause licence), Flatbush 4.10.0 (ISC licence) and fflate 0.8.2 (MIT
-  licence); see the licence files there.
-- Live data: GBIF.org, iNaturalist, OBIS, Crossref and DataCite, under their terms of use. GeoBio Atlas is not
-  affiliated with or endorsed by them.
+- `assets/vendor/`: Leaflet 1.9.4 (BSD 2-Clause licence), Flatbush 4.10.0 (ISC licence), fflate 0.8.2 (MIT
+  licence) and geotiff.js 2.1.3 (MIT licence; the browser build, with its source-map comment removed); see the
+  licence files there. The geotiff.js build bundles lerc, pako, zstddec, quick-lru, xml-utils, web-worker,
+  parse-headers and @petamoriken/float16, whose licences are in `assets/vendor/THIRD-PARTY-geotiff.txt`.
+- Towns (`data/places/towns.json.gz`): Natural Earth 1:10m populated places, version 5.1.2 (public domain).
+- Base maps: EOX::Maps (rendering © EOX IT Services GmbH; data © OpenStreetMap contributors and others), Sentinel-2
+  cloudless 2024 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024; CC BY-NC-SA 4.0), Blue
+  Marble and Black Marble (NASA Earth Observatory), and NASA GIBS layers (ASTER GDEM shaded relief, Blue Marble
+  relief and bathymetry, MODIS Terra corrected reflectance).
+- Live data: GBIF.org, iNaturalist, OBIS, Crossref, DataCite, Zenodo, Element 84's Earth Search, NASA CMR, the ORNL
+  DAAC, NASA POWER, ISRIC SoilGrids and the Copernicus Sentinel-2 files of the Registry of Open Data on AWS, under
+  their terms of use. GeoBio Atlas is not affiliated with or endorsed by them.
 
 Maintainer: Ehsan Rahimi ([ORCID 0000-0002-8401-472X](https://orcid.org/0000-0002-8401-472X)).

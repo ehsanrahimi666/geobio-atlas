@@ -40,7 +40,7 @@ manifest = {
                                                                  *(ROOT / "scripts").glob("*.sh"),
                                                                  ROOT / "scripts/package.json",
                                                                  ROOT / "scripts/requirements.txt",
-                                                                 ROOT / "tests/test_search.mjs"])},
+                                                                 *(ROOT / "tests").glob("*.mjs")])},
     "software": {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
                  **{k: version(k) for k in ("shapely", "pillow", "pyahocorasick", "pyshp", "english-words")},
                  **{k.split("node_modules/")[-1]: v["version"] for k, v in lock.items() if k.startswith("node_modules/")}},

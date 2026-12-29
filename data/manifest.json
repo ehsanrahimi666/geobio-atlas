@@ -19,7 +19,8 @@
    "scripts/inputs/extra_sites.csv": "565e3a3cb647f19f48ff28d3bc8f0edf8176159761f0e76b84d5f4bc7ffa91a3",
    "scripts/inputs/known_issues.csv": "1dc32ec9bd4bf44b1bb44c148afe3c9a2b5fe886cd74555c9169eebcac5d0c59",
    "scripts/inputs/ne_50m_geography_marine_polys.geojson": "6fe58083e0cc5c7fad9e396970e28a8580bbd8770cfa4d1d7b5a34423e912f97",
-   "scripts/inputs/place_sources.json": "b2ad68c4fd62b467ac6b54e13f1936015c51fd3207a0bed17928a0c09c095783",
+   "scripts/inputs/place_sources.json": "6979492666f35d68800d9945ecc43c6ec80fc67187c9758ea6bf98b429b31322",
+   "scripts/inputs/references.json": "44b49dbe9863c54fe05bb6719db6b0d9d5a4ddba35bcf74eb609408ca2f43bdd",
    "scripts/inputs/wrong_parts.csv": "345e3c3d8e063e8ea3f2eae8c39b1501992571591492889d30ef4d46b0c83de9",
    "scripts/inputs/wrong_points.csv": "51efcc2687b7fadd8609efeb4e61b02703732019faa750b5d4abdf04cb56aa61"
   },
@@ -31,9 +32,12 @@
  "vendored": {
   "assets/vendor/LICENSE-fflate.txt": "805f6cb28bb8b6d3a0badd83c93bccd9671fa01a3b4b92b7042b0743325ac243",
   "assets/vendor/LICENSE-flatbush.txt": "08a9d45b1300baf1925a966bcbec26cf9bd4137883d96b79089cba2c72d872bc",
+  "assets/vendor/LICENSE-geotiff.txt": "da0811089f254e909f69f75fa496ca97e5167a8eaa945d9a6bffdd8499b47a49",
   "assets/vendor/LICENSE-leaflet.txt": "53e8dc25862014e4324741ca18fbe3611e11d42ef69f59f86ea8c5389647d4cb",
+  "assets/vendor/THIRD-PARTY-geotiff.txt": "8e569278d017b94d54331e9ded49d27bd92fdc2e1b401f3de3ed8e2f549d418c",
   "assets/vendor/fflate.js": "c3b34f2e9f5e74d4d7d64e01cac7a0c01954c6c406414d42185c7b53d6875ddf",
   "assets/vendor/flatbush.js": "77de6e07e21f4cbdc43d284013268c83dabfa901c63d36d1f3842f3131f49f1d",
+  "assets/vendor/geotiff.js": "6cab006261b10886db3c9a39af7c7153ca91064ead2a22417a37d74dd1c2cc72",
   "assets/vendor/leaflet.css": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
   "assets/vendor/leaflet.js": "dc71f8a6880bc3ca1bd9fa8dc5f1af48c702dc510b0a78240a07c5feed7ce935"
  },
@@ -42,9 +46,10 @@
   "scripts/build_footprints.py": "336ad0622f825ca69f92fec2749ee932082ff587ce55a95a310723347812d920",
   "scripts/build_location_stats.py": "42d53373aa6209e1dce818e90d9e8cee2543ef3ffcbb88d351bb1cd23feca471",
   "scripts/build_map_data.py": "238d4788f9ae24ac7de24355a58063ce0709e14e9e867c495146bfaa7ca3e9bf",
-  "scripts/build_places.py": "1398c0c8f1010db00040d8e032ea9f5e84983658711eceb1a142c5825be9350d",
+  "scripts/build_places.py": "1397e6e624c9029fb9c63d3ab57d42c9128a57d1ea415e1d53f381603726bacb",
   "scripts/build_plants.py": "c58646aac3bd5000cc11ded9ea2032e3e0a43ed52e821fb7839c8486c35b23e2",
   "scripts/build_search_index.py": "ded36214b366ea2836cd14cb0e067a1f5223ac0619e7302d18654c80c2ccc141",
+  "scripts/build_towns.py": "0c78ee988f5fb92c3c61da91640fca5a9d71d715595d09a1a789eb732fecab28",
   "scripts/check_coordinates.py": "13c060fc2d2afa6ae5994beb04d722cea1c188eba609628481549ac1157c3648",
   "scripts/check_place_precision.py": "5fa80e3179e65a2f340066a18b2d21679d2642785943578fca0a66018713385c",
   "scripts/check_plants.py": "4b6752c94fa6420aa6c70f27f5bbe652150627e4a90c76691a570eeadc762aac",
@@ -52,16 +57,18 @@
   "scripts/common.py": "6a950090ba9aa81df1e1a3afee221ca03fb6fd2858f9692ec6e16cee1a19c91d",
   "scripts/config.py": "2610e16878726cdd221dc86573c2611e42b69608d5fcc4b9ac3b43798786dec6",
   "scripts/fetch_place_sources.sh": "6eaa8b38a4061e919ac116e5ee9c4e3ec59877cddc458843d667d416029d3c82",
-  "scripts/gazetteer.py": "36ade4e67f5e2398c5744b09c96607c62a851e950c59309fb41e668c353a4939",
+  "scripts/fetch_references.py": "679f59fcf2e0d4b16630dc98cb2cf40abe501eb6cd9be1ce5b6dc1c0416b2d6b",
+  "scripts/gazetteer.py": "bdbbd040dda37835cda42b0dcb5bb1052ab97852bae8d86b7ccf86f0a00bd312",
   "scripts/harvest_datacite_geo.py": "1aa431ccd482df4fa13e18a85e85cad642d0a9bbf190c43f962a2c08a3f01698",
   "scripts/pack_map_data.py": "b63f443af3bd390b3a85b7069c8ed2e365d731b7cce493f9f8233d58a4aa5da7",
   "scripts/package.json": "9785c1af8a482ce0305b44812a2f79f7e24abe48bdb40fdab1c0297055c888fc",
   "scripts/project_world.mjs": "f3979efc7170432f114a442754e64456f72d3bd65103c2eba77965553437c26f",
   "scripts/requirements.txt": "f525875e3bcc8202cd775af3659b8174f2d7d3d363300e843b2c75d68a8c6952",
-  "scripts/run_all.sh": "e224f419083e7686477b3fd8afb5fce63e6b2979175b7f41eac6f1993fce3d18",
+  "scripts/run_all.sh": "1c05deff8839afdd27beb8c4c722f1b9a1740287fee6385c320b5e32a20482b0",
   "scripts/stamp_version.py": "32a10f0f381a3346e826cf9778af5d6d534ca4447fa810d7cc4aa166278fe400",
-  "scripts/write_manifest.py": "7cfe4dae0e9976c95109ac0cf0a2acd052f3f6ddab9bb36627bfdf3152372f2a",
-  "tests/test_search.mjs": "dd20e20be6c32e89864052a16bac7fb3eee1cee747b4972b8ab3980d1ea17e7e"
+  "scripts/write_manifest.py": "dd29fc487aa9ac40ebcb04647ea7e2bbeb8cf72f2600f4e9917e53c21eda9002",
+  "tests/test_search.mjs": "dd20e20be6c32e89864052a16bac7fb3eee1cee747b4972b8ab3980d1ea17e7e",
+  "tests/test_tools.mjs": "3bf2b9ab04ea359a17046845ab87f5a3fa4bd103fe8184076040b257e24d1dc1"
  },
  "software": {
   "python": "3.13.18",
@@ -112,6 +119,11 @@
    "sha256": "a8d92d59e2fd62f67118dbc70fcaa91568b1623bf85ddbc163cf388105b89f91"
   },
   {
+   "path": "data/places/eco01.bin.gz",
+   "bytes": 202407,
+   "sha256": "ac946ed90ed20a0e599d5da13c07a51202824450c6f97eea21589c82070570ce"
+  },
+  {
    "path": "data/places/members.bin.gz",
    "bytes": 649560,
    "sha256": "7cb4829fdd4645f96c35ee2e68e5c3eac8e2c86fb225b21be9d932b5cc0c27f1"
@@ -123,8 +135,8 @@
   },
   {
    "path": "data/places/places.json",
-   "bytes": 626066,
-   "sha256": "f3374b2e9b2e55a3d1574ffb6ec4f12154a306e9910ae60000adeda1c4229756"
+   "bytes": 634526,
+   "sha256": "261187876fa4c869ed6aeeb7895f9faeaf2111a117e9f14cf5104016f8bd76f9"
   },
   {
    "path": "data/places/tiles/0_1.bin.gz",
@@ -2635,6 +2647,11 @@
    "path": "data/places/tiles/9_9.bin.gz",
    "bytes": 2547,
    "sha256": "384aab0c9dc7da51b13f3ac645544a46584bac523d73770c764f6c865f18fc42"
+  },
+  {
+   "path": "data/places/towns.json.gz",
+   "bytes": 187361,
+   "sha256": "b7744b9dbfab851873451ac7873374cbe6d374eb083af763bf24909ab70ee436"
   },
   {
    "path": "data/plants/areas/ABT.json.gz",
@@ -12370,6 +12387,11 @@
    "path": "data/rec/1317.json.gz",
    "bytes": 20370,
    "sha256": "e70a0b62365a4947732c1c31d21931616dc142eac48da4a218eb647027fe5084"
+  },
+  {
+   "path": "data/references.json",
+   "bytes": 8737,
+   "sha256": "44b49dbe9863c54fe05bb6719db6b0d9d5a4ddba35bcf74eb609408ca2f43bdd"
   },
   {
    "path": "data/search/attr.bin.gz",

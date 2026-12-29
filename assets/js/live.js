@@ -22,7 +22,19 @@ async function inat(path) {
 const r6 = v => +(+v).toFixed(6);
 // A box as GBIF range parameters (west, south, east, north in degrees; the box does not cross the antimeridian).
 export const gbifBox = ([w, s, e, n]) => `decimalLatitude=${r6(s)},${r6(n)}&decimalLongitude=${r6(w)},${r6(e)}`;
-export const wkt = ([w, s, e, n]) => `POLYGON((${r6(w)} ${r6(s)},${r6(e)} ${r6(s)},${r6(e)} ${r6(n)},${r6(w)} ${r6(n)},${r6(w)} ${r6(s)}))`;
+export const wkt = g => {
+  if (typeof g[0] !== 'number') {
+    // a ring of [lon, lat]: GBIF wants the outer ring counter-clockwise
+    let a = 0;
+    for (let i = 0; i + 1 < g.length; i++) a += (g[i + 1][0] - g[i][0]) * (g[i + 1][1] + g[i][1]);
+    const r = a > 0 ? g.slice().reverse() : g;
+    return `POLYGON((${r.map(([x, y]) => `${r6(x)} ${r6(y)}`).join(',')}))`;
+  }
+  const [w, s, e, n] = g;
+  return `POLYGON((${r6(w)} ${r6(s)},${r6(e)} ${r6(s)},${r6(e)} ${r6(n)},${r6(w)} ${r6(n)},${r6(w)} ${r6(s)}))`;
+};
+// Where to search: a box [w, s, e, n] as ranges, or a ring of [lon, lat] as a WKT polygon.
+const where = g => (typeof g[0] === 'number' ? gbifBox(g) : `geometry=${encodeURIComponent(wkt(g))}`);
 const facets = (j, field) => (j.facets || []).find(f => f.field === field)?.counts || [];
 // One taxon key, or several (a group such as the bee families), as GBIF search parameters.
 export const tkParam = (tk, name = 'taxonKey') => (tk ? [].concat(tk).map(k => `&${name}=${k}`).join('') : '');
@@ -34,7 +46,7 @@ export const occ = {
   // Counts in a box: records, species, datasets, years, kinds of record and IUCN Red List categories.
   summary: (box, taxonKey = null) => once(`os:${box}:${taxonKey}`, async () => {
     const tk = tkParam(taxonKey);
-    const j = await gbif(`occurrence/search?${gbifBox(box)}${tk}&limit=0&facet=speciesKey&speciesKey.facetLimit=50&facet=datasetKey&datasetKey.facetLimit=50&facet=year&year.facetLimit=400&facet=basisOfRecord&facet=iucnRedListCategory&facet=kingdomKey`);
+    const j = await gbif(`occurrence/search?${where(box)}${tk}&limit=0&facet=speciesKey&speciesKey.facetLimit=50&facet=datasetKey&datasetKey.facetLimit=50&facet=year&year.facetLimit=400&facet=basisOfRecord&facet=iucnRedListCategory&facet=kingdomKey`);
     const kv = f => facets(j, f).map(x => ({ key: x.name, n: x.count }));
     return { count: j.count, species: kv('SPECIES_KEY'), datasets: kv('DATASET_KEY'), years: kv('YEAR'), basis: kv('BASIS_OF_RECORD'),
       iucn: kv('IUCN_RED_LIST_CATEGORY'), kingdoms: kv('KINGDOM_KEY') };
@@ -42,12 +54,12 @@ export const occ = {
   // Threatened species (IUCN CR, EN or VU, through GBIF's copy of the Red List checklist) recorded in a box.
   threatened: (box, taxonKey = null) => once(`ot:${box}:${taxonKey}`, async () => {
     const tk = tkParam(taxonKey);
-    const j = await gbif(`occurrence/search?${gbifBox(box)}${tk}&limit=0&iucnRedListCategory=CR&iucnRedListCategory=EN&iucnRedListCategory=VU&facet=speciesKey&speciesKey.facetLimit=100`);
+    const j = await gbif(`occurrence/search?${where(box)}${tk}&limit=0&iucnRedListCategory=CR&iucnRedListCategory=EN&iucnRedListCategory=VU&facet=speciesKey&speciesKey.facetLimit=100`);
     return { count: j.count, species: facets(j, 'SPECIES_KEY').map(x => ({ key: x.name, n: x.count })) };
   }),
   records: (box, offset = 0, taxonKey = null, limit = 20) => once(`or:${box}:${offset}:${taxonKey}:${limit}`, async () => {
     const tk = tkParam(taxonKey);
-    const j = await gbif(`occurrence/search?${gbifBox(box)}${tk}&limit=${limit}&offset=${offset}`);
+    const j = await gbif(`occurrence/search?${where(box)}${tk}&limit=${limit}&offset=${offset}`);
     return { count: j.count, end: j.endOfRecords, results: j.results.map(o => ({ key: o.key, species: o.species || o.scientificName || '', name: o.scientificName || '',
       kingdom: o.kingdom || '', family: o.family || '', date: o.eventDate ? String(o.eventDate).slice(0, 10) : (o.year || ''), year: o.year || '',
       country: o.country || '', locality: o.locality || '', basis: o.basisOfRecord || '', recordedBy: o.recordedBy || '', dataset: o.datasetName || '',
@@ -55,6 +67,12 @@ export const occ = {
       iucn: o.iucnRedListCategory || '', institution: o.institutionCode || '', license: o.license || '' })) };
   }),
 };
+
+// Datasets that hold GBIF records of a taxon, with their numbers of records (up to 1,000 datasets).
+export const taxonDatasets = taxonKey => once(`td:${taxonKey}`, async () => {
+  const j = await gbif(`occurrence/search?limit=0${tkParam(taxonKey)}&facet=datasetKey&datasetKey.facetLimit=1000`);
+  return { count: j.count, datasets: facets(j, 'DATASET_KEY').map(x => ({ key: x.name, n: x.count })) };
+});
 
 export const species = {
   byKey: key => once(`sp:${key}`, () => gbif(`species/${key}`)),

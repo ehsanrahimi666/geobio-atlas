@@ -15,6 +15,10 @@ Outputs: data/places/places.json       the places: key, name, kind, country, lab
                                         botanical area), each value the place (or table) index plus one, 0 for none.
                                         X counts tiles east from -180, Y south from 90.
          data/places/outlines.json.gz   simplified outlines of the places that entries name (for highlighting).
+         data/places/eco01.bin.gz       the ecoregion layer at 0.1 degree: the value of the north-west 0.05-degree
+                                        cell of each 0.1-degree cell, 1800 x 3600 uint16, north to south and west to
+                                        east, for the biome and ecoregion layer of the map at small scales and for
+                                        the ecoregion of climate cells in the niche comparison.
          work/place_matches_sample.csv  a random sample of matches for checking by eye (not published).
 Rules:   gazetteer.RULES; a state counts only if its country is named in the same entry or the state name is
          distinctive (gazetteer.DISTINCTIVE_STATES); adjectives count in titles and keywords only; sentences of
@@ -429,11 +433,12 @@ def main(geo_csv, bio_csv, src, dc_jsonl):
                 f["properties"]["LEVEL1_COD"]] for f in tdwg]
     kinds = ["country", "state", "physical", "marine"]
     layers = [rasterize([(i + 1, p["geom"]) for i, p in enumerate(places) if p["kind"] == k]) for k in kinds]
-    eco_rows = [[e["eco_id"], e["name"], e["biome"], e["realm"], e["nnh"]] for e in eco]
+    eco_rows = [[e["eco_id"], e["name"], e["biome"], e["realm"], e["nnh"], e["color"]] for e in eco]
     layers.append(rasterize([(i + 1, e["geom"]) for i, e in enumerate(eco)]))
     layers.append(rasterize([(i + 1, G.geom(f)) for i, f in enumerate(tdwg)]))
     tiles = write_tiles(layers)
     print("tiles", len(tiles))
+    (OUT / "eco01.bin.gz").write_bytes(gzip.compress(np.ascontiguousarray(layers[4][::2, ::2]).astype("<u2").tobytes(), 9, mtime=0))
 
     # footprint centres: each small footprint (of an entry with several, each of them) counts for the country, state
     # and physical region at its centre

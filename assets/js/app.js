@@ -1,13 +1,15 @@
 // GeoBio Atlas: router and pages (map, search, dashboard, dataset page, about).
-import { Index, getJSON, getGz, getText, fmt, esc, cap, DECADES, safeUrl } from './core.js?v=c99f260c44';
-import { loadFootprints, entriesIn, bySize, footprint, partsOf, onMap, geoMask, capSide, dcUsable, GEO_N, FP_ZOOM } from './fp.js?v=c99f260c44';
-import { Atlas, miniMap } from './map.js?v=c99f260c44';
-import { report } from './report.js?v=c99f260c44';
-import { loadPlaces, loadMembers, entriesOf, placesOfEntry, outlineOf, kindLabel, F as PF } from './places.js?v=c99f260c44';
-import { attachSuggest } from './suggest.js?v=c99f260c44';
-import { downloadBox, save, slug } from './export.js?v=c99f260c44';
-import { species as gsp, inaturalist, crossref, datacite, tkParam, IUCN_NAMES } from './live.js?v=c99f260c44';
-import { speciesRange, areaOutlines, rangeGeoJSON } from './plants.js?v=c99f260c44';
+import { Index, getJSON, getGz, getText, fmt, esc, cap, DECADES, safeUrl } from './core.js?v=ba8c7c8315';
+import { loadFootprints, entriesIn, bySize, footprint, partsOf, onMap, geoMask, capSide, dcUsable, GEO_N, FP_ZOOM } from './fp.js?v=ba8c7c8315';
+import { Atlas, miniMap } from './map.js?v=ba8c7c8315';
+import { report, areaReport } from './report.js?v=ba8c7c8315';
+import { loadPlaces, loadMembers, entriesOf, placesOfEntry, outlineOf, kindLabel, F as PF, loadEcoGrid, ecoAt } from './places.js?v=ba8c7c8315';
+import { liveDatasets, liveList } from './livesearch.js?v=ba8c7c8315';
+import { nicheState, setNicheArea, nicheReport } from './tools.js?v=ba8c7c8315';
+import { attachSuggest } from './suggest.js?v=ba8c7c8315';
+import { downloadBox, save, slug } from './export.js?v=ba8c7c8315';
+import { species as gsp, inaturalist, crossref, datacite, tkParam, IUCN_NAMES, taxonDatasets, datasets as gdatasets } from './live.js?v=ba8c7c8315';
+import { speciesRange, areaOutlines, rangeGeoJSON } from './plants.js?v=ba8c7c8315';
 
 const app = document.getElementById('app');
 const index = new Index();
@@ -277,8 +279,8 @@ function explorer(ctx) {
       const key = m.usageKey, canon = m.canonicalName || name, plant = m.kingdom === 'Plantae' && m.rank === 'SPECIES';
       ctx.atlas.taxonKey = key;
       if (ctx.atlas.st.gbif) ctx.atlas.setGbif(true, key);
-      const [count, iucn, vern, wcvp] = await Promise.all([gsp.occurrences(key).catch(() => null), gsp.iucn(key), gsp.vernacular(key),
-        plant ? speciesRange(canon).catch(() => null) : null]);
+      const [count, iucn, vern, wcvp, tds] = await Promise.all([gsp.occurrences(key).catch(() => null), gsp.iucn(key), gsp.vernacular(key),
+        plant ? speciesRange(canon).catch(() => null) : null, taxonDatasets(key).catch(() => null)]);
       if (!el.isConnected) return;
       const cat = iucn?.code || iucn?.category;
       let rangeHtml = '', rangeBox = null;
@@ -296,7 +298,7 @@ function explorer(ctx) {
       const powo = wcvp?.ipni ? `https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:${wcvp.ipni}` : '';
       el.innerHTML = `<p style="margin:0 0 6px"><b><em>${esc(canon)}</em></b>${vern ? ` · ${esc(vern)}` : ''}<br><span class="small muted">${esc([cap(String(m.rank || '').toLowerCase()), m.family, m.order, m.class, m.kingdom].filter(Boolean).join(' · '))}</span></p>
         ${cat ? `<p class="small" style="margin:0 0 6px">IUCN Red List: <span class="iucn i${esc(cat)}">${esc(cat)}</span> ${esc(IUCN_NAMES[cat] || '')} (through GBIF)</p>` : ''}
-        <div class="tiles"><div class="tile"><b>${count === null ? '?' : fmt(count)}</b><span>occurrence records in GBIF</span></div>${rangeHtml}<div class="tile" id="vinat"><b>…</b><span>research-grade iNaturalist observations</span></div></div>
+        <div class="tiles"><div class="tile"><b>${count === null ? '?' : fmt(count)}</b><span>occurrence records in GBIF</span></div><div class="tile"><b>${tds ? fmt(tds.datasets.length) + (tds.datasets.length >= 1000 ? '+' : '') : '?'}</b><span>GBIF datasets with its records (<a href="${hash('search', { q: canon, tab: 'outside' })}">list</a>)</span></div>${rangeHtml}<div class="tile" id="vinat"><b>…</b><span>research-grade iNaturalist observations</span></div></div>
         <p class="small muted">${ctx.atlas.st.gbif ? 'The purple and yellow dots are its GBIF records.' : 'Tick “GBIF occurrences” in the map layers to see its GBIF records.'}${wcvp ? ' Shaded: its botanical areas in the World Checklist of Vascular Plants (green native, orange introduced).' : ''}</p>
         <div class="links"><a class="pill" href="https://www.gbif.org/species/${key}" target="_blank" rel="noopener">GBIF species page ↗</a><a class="pill" href="https://www.gbif.org/occurrence/search?taxon_key=${key}" target="_blank" rel="noopener">GBIF records ↗</a>
           ${powo ? `<a class="pill" href="${powo}" target="_blank" rel="noopener">Plants of the World Online ↗</a>` : ''}<a class="pill" href="https://www.iucnredlist.org/search?query=${encodeURIComponent(canon)}&searchType=species" target="_blank" rel="noopener">IUCN Red List ↗</a>
@@ -307,6 +309,22 @@ function explorer(ctx) {
       el.querySelector('#rgeo')?.addEventListener('click', async () => save(`${slug(canon)}-botanical-areas-wcvp.geojson`, JSON.stringify(await rangeGeoJSON(wcvp), null, 1), 'application/geo+json'));
       inaturalist.taxon(canon).then(t => { const x = el.querySelector('#vinat b'); if (x) x.textContent = t ? fmt(t.rg) : 'none'; }).catch(() => { const x = el.querySelector('#vinat b'); if (x) x.textContent = '?'; });
     } catch (e) { el.innerHTML = `<p class="small muted">GBIF did not answer (${esc(e.message)}).</p>`; }
+  }
+
+  // Records outside the catalogue for the search words (Zenodo, DataCite), asked once per search; those with
+  // coordinates can be drawn on the map.
+  function outsideBox(el) {
+    const q = ctx.F.q;
+    if (ctx.liveQ !== q) { ctx.liveQ = q; ctx.liveP = liveDatasets(q, { size: 100 }); ctx.liveShown = false; ctx.atlas.setLive(null); }
+    ctx.liveP.then(res => {
+      if (!el.isConnected) return;
+      const items = [...res.zenodo.items, ...res.datacite.items], located = items.filter(it => it.places.length);
+      const n = (res.zenodo.total || 0) + (res.datacite.total || 0);
+      el.innerHTML = `<div class="tiles"><div class="tile"><b>${res.zenodo.error ? '?' : fmt(res.zenodo.total)}</b><span>records in Zenodo</span></div><div class="tile"><b>${res.datacite.error ? '?' : fmt(res.datacite.total)}</b><span>datasets and images in DataCite</span></div></div>
+        <p class="small muted">Records whose words match the search but that are not in the catalogue releases; ${fmt(located.length)} of the best ${fmt(items.length)} give coordinates.</p>
+        <div class="links">${located.length ? `<button type="button" class="pill" id="liveMap">${ctx.liveShown ? 'Hide them on the map' : `Draw the ${fmt(located.length)} on the map`}</button>` : ''}<a class="pill" href="${hash('search', filterParams(ctx.F, { tab: 'outside' }))}">List ${n > 200 ? 'the best' : 'all'} in Search</a></div>`;
+      el.querySelector('#liveMap')?.addEventListener('click', () => { ctx.liveShown = !ctx.liveShown; ctx.atlas.setLive(ctx.liveShown ? located : null); ctx.panel.draw(); });
+    }).catch(e => { if (el.isConnected) el.innerHTML = `<p class="small muted">Zenodo and DataCite could not be asked (${esc(e.message)}).</p>`; });
   }
 
   function overview() {
@@ -325,13 +343,17 @@ function explorer(ctx) {
         ${large.size ? `<div class="tile"><b>${fmt(large.size)}</b><span>larger footprints that also overlap the view</span></div>` : ''}</div>
         ${!world && !listed && ctx.res ? `<a class="btn dark wide" href="${hash('search', filterParams(ctx.F))}">List all ${fmt(ctx.res.total)} entries</a>`
           : `<a class="btn dark wide" href="${hash('search', filterParams(ctx.F, { bbox: bbox ? bbox.map(r5).join(',') : null }))}">${world ? `List all ${fmt(listed)} entries` : `List the ${fmt(listed)} entries with coordinates in view`}</a>`}
+        ${/\b(biome|ecoregion|ecoreg|realm)/i.test(ctx.F.q) && !a.st.bio ? '<p class="hint">Biomes and ecoregions can be drawn on the map: <button type="button" class="linkish" id="showBio">show the layer of RESOLVE Ecoregions 2017</button>.</p>' : ''}
         ${ctx.taxon ? `<h3>${esc(ctx.taxon.label || ctx.taxon)}</h3><div id="vtx"></div>` : ''}
+        ${ctx.F.q ? '<h3>Outside the catalogue</h3><div id="vout"><p class="small muted">Asking Zenodo and DataCite…</p></div>' : ''}
         ${regionsMode ? '<h3>Entries by region</h3><div id="vrg"></div>' : ''}
         <h3>Themes in view</h3><div id="vth"><p class="small muted">Loading…</p></div>
         <h3>Data types in view</h3><div id="vty"></div>
         <p class="small muted note">Squares count datasets with coordinates (${fmt(ctx.meta.geo_footprints)} geospatial and ${fmt(ctx.meta.bio_footprints)} biodiversity entries); circles count entries without coordinates that name a country, state, landform, sea or ecoregion; the <button type="button" class="linkish" id="toRegions">regions</button> layer shows those that only name a continent, sea or ocean. Global entries are listed when you click.</p>`;
       wireBack(el);
       el.querySelector('#toRegions')?.addEventListener('click', () => a.setMode('regions'));
+      el.querySelector('#showBio')?.addEventListener('click', () => { a.setBiomes(true); a.on.change?.(a.st); });
+      if (ctx.F.q) outsideBox(el.querySelector('#vout'));
       if (regionsMode) {
         const counts = ctx.regionCounts, items = site.bio_keys.map((b, k) => ({ k, label: b.regions.filter(x => x !== 'Antarctic Ocean').join(' · ') || b.regions.join(' · '), n: counts[k] })).filter(t => t.n > 0).sort((x, y) => y.n - x.n);
         el.querySelector('#vrg').innerHTML = barChart(items, { color: COL[2] });
@@ -450,7 +472,12 @@ function explorer(ctx) {
     }
     ctx.panel.show(report(env, info));
   }
-  return { overview, details, region, place, onClick };
+  // A drawn area opens its report on top of the overview.
+  function onArea(ring) {
+    ctx.panel.stack.length = Math.min(1, ctx.panel.stack.length);
+    ctx.panel.show(areaReport(env, ring));
+  }
+  return { overview, details, region, place, onClick, onArea };
 }
 
 // The places an entry names, as links (data/places).
@@ -530,6 +557,28 @@ const ringsBox = rings => {
 };
 const parsePt = s => { const v = (s || '').split(',').map(Number); return v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? { lat: v[0], lon: v[1] } : null; };
 
+// Map layers and base maps offered when a search begins with their name or a word for them.
+const LAYER_SUGGEST = [
+  ['Biomes and ecoregions (RESOLVE Ecoregions 2017)', 'map layer · 14 biomes and 846 ecoregions', ['biome', 'ecoregion', 'eco region', 'realm', 'resolve', 'vegetation zone'], { layer: 'bio' }],
+  ['Satellite image (Sentinel-2 cloudless 2024)', 'base map', ['satellite', 'sentinel', 'imagery', 'google earth', 'aerial', 'orthophoto'], { base: 'satellite' }],
+  ['Topography', 'base map', ['topography', 'topographic', 'terrain', 'elevation', 'altitude', 'dem '], { base: 'topo' }],
+  ['Hillshade', 'base map', ['hillshade', 'hill shade', 'shaded relief', 'relief'], { base: 'hillshade' }],
+  ['Relief and ocean depth', 'base map', ['bathymetry', 'ocean depth', 'sea floor', 'seafloor', 'relief'], { base: 'relief' }],
+  ['Night lights (Black Marble)', 'base map', ['night light', 'nightlight', 'black marble', 'night'], { base: 'night' }],
+  ['Streets (OpenStreetMap)', 'base map', ['street', 'road', 'google map', 'openstreetmap', 'osm'], { base: 'osm' }],
+  ['Rivers and lakes', 'map layer', ['river', 'lake', 'hydrography', 'stream'], { layer: 'rivers' }],
+  ['Place names and borders', 'map layer', ['border', 'boundary', 'boundaries', 'place name', 'labels'], { layer: 'labels' }],
+];
+const layerSuggestions = () => LAYER_SUGGEST.map(([label, sub, words, pick]) => ({ group: 'Map layers and base maps', label, sub, pick, first: true,
+  test: q => q.length >= 3 && words.some(w => w.startsWith(q) || (q.startsWith(w.trim()) && q.length <= w.length + 3)) }));
+// Turn on a suggested layer or base map.
+function applyLayerPick(atlas, pk) {
+  if (pk.base) atlas.setBase(pk.base);
+  if (pk.layer === 'bio') atlas.setBiomes(true);
+  else if (pk.layer) atlas.setOverlay(pk.layer, true);
+}
+const layerParams = st => ({ ly: ['bio', 'labels', 'rivers'].filter(k => st[k]).join(',') || null, sq: st.sq === false ? '0' : null });
+
 // Facet suggestions (themes, taxon groups, data types) for the search boxes.
 function facetSuggestions(site, S) {
   const out = [];
@@ -542,39 +591,36 @@ function facetSuggestions(site, S) {
 async function mapView(params, ctl) {
   const token = viewToken;
   document.title = 'GeoBio Atlas: a world map of geospatial and biodiversity datasets';
-  app.innerHTML = `<section class="mapapp"><div class="mapcol"><div id="atlas" class="atlas"><div class="veil">Loading the map…</div></div>
+  app.innerHTML = `<section class="nums mini" aria-label="The catalogues in numbers"><div class="wrap" id="nums"></div></section>
+    <section class="mapapp"><div class="mapcol"><div id="atlas" class="atlas"><div class="veil">Loading the map…</div></div><div class="ntray" id="ntray" hidden></div>
       <form class="msearch" id="mform" role="search"><label class="sr" for="mq">Search the datasets</label>
         <div class="qbox"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <input id="mq" autocomplete="off" placeholder="Datasets, places or species: bees, Chile, Quercus brantii…"><button class="btn accent sm" type="submit">Search</button></div>
         <div class="sug" id="sug" hidden role="listbox"></div><div class="fchips" id="fchips"></div></form></div>
-    <aside class="mpanel" id="mpanel" aria-live="polite" aria-label="What is on the map"><p class="muted">Loading…</p></aside></section>
-    <section class="nums" aria-label="The catalogues in numbers"><div class="wrap" id="nums"></div></section>
-    <section class="wrap section browse" aria-labelledby="browseh"><h2 id="browseh">Browse the map by theme or taxon group</h2>
-      <p class="muted">Each link filters the map to one theme of the geospatial catalogue or one taxon group of the biodiversity catalogue.</p>
-      <div class="cols"><div><h3>Themes</h3><div class="chipset" id="thchips"></div></div><div><h3>Taxon groups</h3><div class="chipset" id="grchips"></div></div></div></section>`;
+    <aside class="mpanel" id="mpanel" aria-live="polite" aria-label="What is on the map"><p class="muted">Loading…</p></aside></section>`;
   let site, labels, meta, fp;
   try { [[site, labels, meta], fp] = await Promise.all([loadSite(), loadFootprints()]); }
   catch (e) { if (!stale(token)) app.querySelector('.veil').textContent = `The map data did not load (${e.message}).`; return; }
   if (stale(token)) return;
   const S = site.stats;
-  app.querySelector('#nums').innerHTML = [[S.geo.entries + S.bio.entries, 'catalogue entries'], [site.located?.coordinates ?? meta.footprints, 'entries placed by coordinates'], [site.places_named, 'further entries placed by the places they name'],
-    [site.series_items, `items inside ${fmt(S.geo.record_class.series)} geospatial series`], [S.geo.in_bio, 'geospatial entries also in the biodiversity catalogue']]
-    .map(([n, l]) => `<div><b>${fmt(n)}</b><span>${esc(l)}</span></div>`).join('');
-  app.querySelector('#thchips').innerHTML = site.themes.map((t, i) => `<a class="chip2" href="${hash('', { theme: i })}">${esc(cap(t))}<span>${fmt(S.geo.themes[t])}</span></a>`).join('');
-  app.querySelector('#grchips').innerHTML = site.bio_groups.map((k, i) => `<a class="chip2 g" href="${hash('', { group: i })}">${esc(glabel(k))}<span>${fmt(S.bio.groups[k])}</span></a>`).join('');
+  app.querySelector('#nums').innerHTML = [[S.geo.entries + S.bio.entries, 'catalogue entries'], [site.located?.coordinates ?? meta.footprints, 'placed by coordinates'], [site.places_named, 'placed by place names'],
+    [site.series_items, `items in ${fmt(S.geo.record_class.series)} series`], [S.geo.in_bio, 'in both catalogues']]
+    .map(([n, l]) => `<div><b>${fmt(n)}</b><span class="muted">${esc(l)}</span></div>`).join('') + `<a href="#/dashboard">Browse by theme or taxon group →</a>`;
 
   const ctx = { fp, site, labels, meta, token, F: readFilter(params), mask: null, res: null, regionCounts: site.bio_keys.map(() => 0), taxon: null, P: null };
   ctx.panel = new Panel(app.querySelector('#mpanel'));
   const v = parseView(params.get('v'));
   let ex = null, moveTimer = 0;
   const writeUrl = () => {
-    const vw = ctx.atlas.view(), p = filterParams({ ...ctx.F, bbox: null }, { v: `${vw.lat.toFixed(3)},${vw.lon.toFixed(3)},${vw.z}`, bm: ctx.atlas.st.base !== 'light' ? ctx.atlas.st.base : null, m: ctx.atlas.st.mode === 'regions' ? 'regions' : null });
+    const vw = ctx.atlas.view(), p = filterParams({ ...ctx.F, bbox: null }, { v: `${vw.lat.toFixed(3)},${vw.lon.toFixed(3)},${vw.z}`, bm: ctx.atlas.st.base !== 'light' ? ctx.atlas.st.base : null, m: ctx.atlas.st.mode === 'regions' ? 'regions' : null, ...layerParams(ctx.atlas.st) });
     history.replaceState(null, '', hash('', p));
   };
+  const ly = new Set((params.get('ly') || '').split(','));
   ctx.atlas = new Atlas(app.querySelector('#atlas'), {
-    fp, labels, state: { view: v, base: params.get('bm') || 'light', mode: params.get('m') === 'regions' ? 'regions' : 'squares' },
+    fp, labels, state: { view: v, base: params.get('bm') || 'light', mode: params.get('m') === 'regions' ? 'regions' : 'squares', sq: params.get('sq') !== '0', bio: ly.has('bio'), labels: ly.has('labels'), rivers: ly.has('rivers') },
     on: {
       click: info => ex.onClick(info),
+      area: ring => ex.onArea(ring),
       place: row => { ctx.panel.stack.length = Math.min(1, ctx.panel.stack.length); ctx.panel.show(ex.place(row)); },
       move: () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { if (stale(token)) return; writeUrl(); if (onOverview(ctx)) ctx.panel.draw(); }, 250); },
       change: () => { writeUrl(); if (onOverview(ctx)) ctx.panel.draw(); },
@@ -582,6 +628,24 @@ async function mapView(params, ctl) {
   });
   ex = explorer(ctx);
   const showOverview = () => { const r = ex.overview(); r.overview = true; ctx.panel.show(r, false); };
+  // The niche comparison tray: two areas (ecoregions or drawn areas) set from the reports, compared in the panel.
+  const trayEl = app.querySelector('#ntray');
+  const openNiche = async () => {
+    const grid = await loadEcoGrid(), eco = { at: (x, y) => ecoAt(grid, x, y) };
+    ctx.panel.stack.length = Math.min(1, ctx.panel.stack.length);
+    ctx.panel.show((el, back) => { nicheReport(el, { A: nicheState.A, B: nicheState.B, eco, back: back ? () => ctx.panel.back() : null }); });
+  };
+  const drawTray = () => {
+    const { A, B } = nicheState;
+    trayEl.hidden = !A && !B;
+    if (trayEl.hidden) return;
+    trayEl.innerHTML = `<b>Climatic niche of two areas</b><div class="slots">${[['A', A], ['B', B]].map(([k, x]) => `<div class="slot"><em>${k}</em><span>${x ? esc(x.name) : `<span class="muted">click a place or draw an area, then “as ${k}”</span>`}</span>${x ? `<button type="button" data-clear="${k}" aria-label="Remove area ${k}">×</button>` : ''}</div>`).join('')}</div>
+      <button type="button" class="btn sm dark" id="ncomp"${A && B ? '' : ' disabled'}>Compare A and B</button>`;
+    trayEl.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => setNicheArea(b.dataset.clear, null)));
+    trayEl.querySelector('#ncomp').addEventListener('click', openNiche);
+  };
+  nicheState.listeners.add(drawTray);
+  drawTray();
   const chipsUi = () => {
     app.querySelector('#fchips').innerHTML = filterChips(ctx.F, index.meta, ctx.P).map(([label, p]) => `<a class="fchip" href="${hash('', p)}" title="Remove this filter">${esc(label)} <span aria-hidden="true">×</span></a>`).join('');
     app.querySelector('#mq').value = ctx.F.q;
@@ -607,27 +671,33 @@ async function mapView(params, ctl) {
   await openTargets(params);
   ctl.update = p => {
     ctx.F = readFilter(p);
-    const nv = parseView(p.get('v')), mode = p.get('m') === 'regions' ? 'regions' : 'squares', base = p.get('bm') || 'light';
+    const nv = parseView(p.get('v')), mode = p.get('m') === 'regions' ? 'regions' : 'squares', base = p.get('bm') || 'light', ly2 = new Set((p.get('ly') || '').split(','));
     if (nv.z !== undefined) ctx.atlas.map.setView([nv.lat, nv.lon], nv.z);
     if (mode !== ctx.atlas.st.mode) ctx.atlas.setMode(mode);
     if (base !== ctx.atlas.st.base) ctx.atlas.setBase(base);
+    if (ly2.has('bio') !== !!ctx.atlas.st.bio) ctx.atlas.setBiomes(ly2.has('bio'));
+    for (const k of ['labels', 'rivers']) if (ly2.has(k) !== !!ctx.atlas.st[k]) ctx.atlas.setOverlay(k, ly2.has(k));
+    if ((p.get('sq') !== '0') !== ctx.atlas.st.sq) ctx.atlas.setSquares(p.get('sq') !== '0');
     ctx.atlas.highlightBox(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     run().then(() => { if (!stale(token)) openTargets(p); });
   };
-  ctl.destroy = () => ctx.atlas.destroy();
+  ctl.destroy = () => { nicheState.listeners.delete(drawTray); ctx.atlas.destroy(); };
 
-  // Search box with suggestions: words of titles, groups and themes, places and species.
+  // Search box with suggestions: map layers, words of titles, groups and themes, places and species.
   const mq = app.querySelector('#mq'), sug = app.querySelector('#sug');
-  attachSuggest(mq, sug, { facets: () => facetSuggestions(site, S), onPick: pk => { location.hash = hash('', pk.place ? { place: pk.place } : pk); } });
+  attachSuggest(mq, sug, { facets: () => [...layerSuggestions(), ...facetSuggestions(site, S)], onPick: pk => {
+    if (pk.layer || pk.base) { applyLayerPick(ctx.atlas, pk); mq.value = ''; writeUrl(); if (onOverview(ctx)) ctx.panel.draw(); return; }
+    location.hash = hash('', pk.place ? { place: pk.place } : pk);
+  } });
   app.querySelector('#mform').addEventListener('submit', e => { e.preventDefault(); sug.hidden = true; const q = mq.value.trim(); location.hash = hash('', q ? { q } : {}); });
 }
 
 // ---------------------------------------------------------------- search page (list, map, dashboard, publications)
 async function searchView(p, ctl) {
-  const token = viewToken, F = readFilter(p), tab = ['map', 'dashboard', 'publications'].includes(p.get('tab')) ? p.get('tab') : 'list';
+  const token = viewToken, F = readFilter(p), tab = ['map', 'dashboard', 'publications', 'outside'].includes(p.get('tab')) ? p.get('tab') : 'list';
   document.title = 'Search the datasets · GeoBio Atlas';
-  const tabs = [['list', 'List'], ['map', 'Map'], ['dashboard', 'Dashboard'], ['publications', 'Publications']];
+  const tabs = [['list', 'List'], ['map', 'Map'], ['dashboard', 'Dashboard'], ['publications', 'Publications'], ['outside', 'Outside the catalogue']];
   app.innerHTML = `<section class="sbar"><div class="wrap">
     <form class="qform" id="sform" role="search"><label class="sr" for="sq">Search the datasets</label><div class="qbox"><input id="sq" autocomplete="off" value="${esc(F.q)}" placeholder="Search titles, keywords, themes, taxon groups and hosts, or a place or species"><button class="btn accent" type="submit">Search</button></div><div class="sug" id="ssug" hidden role="listbox"></div></form>
     <div class="fchips" id="schips"></div>
@@ -641,7 +711,9 @@ async function searchView(p, ctl) {
   let fp = null, inBox = null, res, P = null;
   try {
     const [site] = await loadSite();
-    attachSuggest(sq, app.querySelector('#ssug'), { facets: () => facetSuggestions(site, site.stats), onPick: pk => { location.hash = hash('search', filterParams({ ...F, q: pk.q ?? F.q, f: pk.group !== undefined ? { ...F.f, group: pk.group } : pk.theme !== undefined ? { ...F.f, theme: pk.theme } : F.f, place: pk.place || F.place }, keep)); } });
+    attachSuggest(sq, app.querySelector('#ssug'), { facets: () => [...layerSuggestions(), ...facetSuggestions(site, site.stats)], onPick: pk => {
+      if (pk.layer || pk.base) { location.hash = hash('', pk.base ? { bm: pk.base } : { ly: pk.layer }); return; }
+      location.hash = hash('search', filterParams({ ...F, q: pk.q ?? F.q, f: pk.group !== undefined ? { ...F.f, group: pk.group } : pk.theme !== undefined ? { ...F.f, theme: pk.theme } : F.f, place: pk.place || F.place }, keep)); } });
     fp = await loadFootprints();
     P = await loadPlaces().catch(() => null);
     if (F.bbox) {
@@ -737,6 +809,12 @@ async function searchView(p, ctl) {
     return;
   }
 
+  if (tab === 'outside') {
+    side.innerHTML = '';
+    outsideTab(F, taxon, out, token);
+    return;
+  }
+
   // map tab
   const [site, labels, meta] = await loadSite();
   if (stale(token)) return;
@@ -761,6 +839,49 @@ async function searchView(p, ctl) {
   for (const i of res.ids) if (onMap(fp, i)) mapped++;
   out.querySelector('#mnote').textContent = `${fmt(mapped)} of the ${fmt(res.total)} matching entries have coordinates and are drawn as squares; circles count those without coordinates that name a place. Click anywhere on the map for everything known there.`;
   const r = ex.overview(); r.overview = true; ctx.panel.show(r, false);
+}
+
+// Records outside the catalogue: Zenodo and DataCite for the search words, 25 and 100 at a time, and for a searched
+// species or other taxon the GBIF datasets that hold its records.
+async function outsideTab(F, taxon, out, token) {
+  const q = [F.q].filter(Boolean).join(' ');
+  if (!q) { out.innerHTML = '<p>Type words to search Zenodo and DataCite as well as the catalogue.</p>'; return; }
+  out.innerHTML = `<p class="muted">Datasets, software, images and videos that match <b>${esc(q)}</b> in Zenodo and DataCite, which publish new records every day; they are not in the catalogue releases and have not been screened. Records with coordinates are marked.</p>
+    <div id="otx"></div><div id="olive"></div><div id="odl"></div>`;
+  const { livePager } = await import('./livesearch.js?v=ba8c7c8315');
+  const { got } = livePager(out.querySelector('#olive'), q, { esc, fmt, zenSize: 25, dcSize: 100 });
+  downloadBox(out.querySelector('#odl'), { title: `outside the catalogue ${q}`, note: 'The records listed so far from each service.', get: async () => ['zenodo', 'datacite'].map(k => ({
+    title: k === 'zenodo' ? 'Zenodo' : 'DataCite', columns: [['title', 'Title'], ['year', 'Year'], ['type', 'Type'], ['who', 'Creators'], ['doi', 'DOI'], ['url', 'Link'], ['places', 'Coordinates (W S E N)'], ['placeNames', 'Places named']],
+    rows: got[k].map(it => ({ ...it, places: it.places.map(b => b.join(' ')).join('; '), placeNames: it.placeNames.join('; ') })) })) });
+  if (taxon && typeof taxon !== 'object') {
+    const el = out.querySelector('#otx');
+    try {
+      const m = await gsp.match(taxon);
+      if (!m.usageKey || m.matchType === 'NONE' || m.matchType === 'HIGHERRANK' || stale(token)) return;
+      const td = await taxonDatasets(m.usageKey);
+      if (stale(token)) return;
+      let shown = 0;
+      el.innerHTML = `<h4 class="lhead">GBIF datasets with records of <em>${esc(m.canonicalName || taxon)}</em> <span class="muted">${fmt(td.datasets.length)}${td.datasets.length >= 1000 ? '+' : ''} datasets, ${fmt(td.count)} records</span></h4><ul class="llist" id="otl"></ul><button class="btn sm" type="button" id="otm">Show 25 more</button><div id="otdl"></div>`;
+      const more = async () => {
+        const part = td.datasets.slice(shown, shown + 25), t = await gdatasets.titles(part.map(x => x.key));
+        if (stale(token)) return;
+        el.querySelector('#otl').insertAdjacentHTML('beforeend', part.map((x, j) => `<li><a href="https://www.gbif.org/dataset/${esc(x.key)}" target="_blank" rel="noopener">${esc(t[j]?.title || x.key)}</a><span class="small muted">${fmt(x.n)} records${t[j]?.publishingOrganizationTitle ? ` · ${esc(t[j].publishingOrganizationTitle)}` : ''}${t[j]?.doi ? ` · doi:${esc(t[j].doi)}` : ''}</span></li>`).join(''));
+        shown += part.length;
+        el.querySelector('#otm').hidden = shown >= td.datasets.length;
+      };
+      el.querySelector('#otm').addEventListener('click', more);
+      await more();
+      downloadBox(el.querySelector('#otdl'), { title: `GBIF datasets ${m.canonicalName || taxon}`, note: 'All datasets with their numbers of records; titles are asked for 25 at a time, so a long list takes a while.', get: async prog => {
+        const rows = [];
+        for (let i = 0; i < td.datasets.length; i += 25) {
+          const part = td.datasets.slice(i, i + 25), t = await gdatasets.titles(part.map(x => x.key));
+          part.forEach((x, j) => rows.push({ title: t[j]?.title || '', n: x.n, key: x.key, doi: t[j]?.doi || '', url: `https://www.gbif.org/dataset/${x.key}` }));
+          prog?.(`${fmt(Math.min(td.datasets.length, i + 25))} of ${fmt(td.datasets.length)}`);
+        }
+        return [{ title: 'GBIF datasets', columns: [['title', 'Dataset'], ['n', 'Records of the taxon'], ['key', 'GBIF dataset key'], ['doi', 'DOI'], ['url', 'Link']], rows }];
+      } });
+    } catch (e) { if (!stale(token)) el.innerHTML = `<p class="small muted">GBIF did not answer (${esc(e.message)}).</p>`; }
+  }
 }
 
 // Countries named or located by the entries of a search (dashboard).
@@ -878,7 +999,11 @@ async function dashboardView() {
   const chart = (obj, color, label = cap, n = 50, total = 0, href = null) => barChart(topItems(obj, label, n, href), { color, total });
   const searchHref = (k, names) => v => { const i = names.indexOf(v); return i >= 0 ? hash('search', { [k]: i }) : null; };
   app.innerHTML = `<section class="pagehead"><div class="wrap"><h1>Dashboard</h1><p class="lead">What the two catalogues hold, where the entries are, and by theme, taxon group, data type, year, licence, access and source. Counts come from the releases; an entry can carry several themes, groups or types.</p></div></section>
-  <section class="wrap section"><h2 class="dh"><i style="background:#0b3945"></i>Where the entries are</h2>
+  <section class="wrap section browse" aria-labelledby="browseh"><h2 class="dh" id="browseh"><i style="background:${COL[1]}"></i>Browse the map by theme or taxon group</h2>
+    <p class="muted">Each link opens the map with one theme of the geospatial catalogue or one taxon group of the biodiversity catalogue.</p>
+    <div class="cols"><div><h3>Themes</h3><div class="chipset">${site.themes.map((t, i) => `<a class="chip2" href="${hash('', { theme: i })}">${esc(cap(t))}<span>${fmt(G.themes[t])}</span></a>`).join('')}</div></div>
+      <div><h3>Taxon groups</h3><div class="chipset">${site.bio_groups.map((k, i) => `<a class="chip2 g" href="${hash('', { group: i })}">${esc(glabel(k))}<span>${fmt(B.groups[k])}</span></a>`).join('')}</div></div></div></section>
+  <section class="wrap section"><h2 class="dh"><i style="background:#1a4a2a"></i>Where the entries are</h2>
     ${tiles([[meta.geo_footprints, 'geospatial entries with a bounding box or point'], [meta.bio_footprints, 'biodiversity entries with points or boxes of their own (DataCite record or field sites)'], [meta.bio_with_drawn_twin, 'biodiversity entries placed by the geospatial entry with the same DOI'], [L.named_only || 0, 'further entries that name a country, state, landform, sea or ecoregion'], [L.region_only || 0, 'further entries that only name a continent, sea or ocean'], [L.global || 0, 'global entries'], [L.unplaced || 0, 'entries with no place at all']])}
     <div class="dash"><div class="dcard"><h3>Countries named by the most entries without coordinates</h3>${chart(L.countries || {}, COL[1], x => x, 20)}</div>
       <div class="dcard"><h3>Landforms, seas and ecoregions named most</h3>${chart(L.regions_named || {}, COL[2], x => x, 20)}</div></div></section>

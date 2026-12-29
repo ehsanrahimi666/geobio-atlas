@@ -1,6 +1,6 @@
 // Vascular plants by botanical area and the botanical areas of each species, from the World Checklist of Vascular
 // Plants (WCVP version 16, Royal Botanic Gardens, Kew, CC BY 3.0). Files under data/plants, written by scripts/build_plants.py.
-import { getGz, getJSON } from './core.js?v=c99f260c44';
+import { getGz, getJSON } from './core.js?v=ba8c7c8315';
 
 export const plantsMeta = () => getJSON('data/plants/meta.json');
 export const areaPlants = code => getGz(`data/plants/areas/${code}.json.gz`, true);

@@ -2,7 +2,7 @@
 // of the DataCite records of biodiversity entries) in a spatial index, the square grid that the map counts them in,
 // and the pairs of entries listed in both catalogues. Files: data/map/fp.bin.gz, twins.bin.gz and fp_meta.json,
 // written by scripts/build_footprints.py. An entry can have several footprints (consecutive rows).
-import { getGz, getJSON } from './core.js?v=c99f260c44';
+import { getGz, getJSON } from './core.js?v=ba8c7c8315';
 
 export const GEO_N = 300000;          // geospatial entries have indices below this; biodiversity entries start here
 

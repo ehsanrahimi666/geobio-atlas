@@ -1,8 +1,8 @@
 // Suggestions while typing in a search box: words and phrases of titles (with the number of titles that hold
 // them), themes, taxon groups and data types, places that entries name, and species names from GBIF.
-import { getGz, esc, fmt } from './core.js?v=c99f260c44';
-import { loadPlaces } from './places.js?v=c99f260c44';
-import { species } from './live.js?v=c99f260c44';
+import { getGz, esc, fmt } from './core.js?v=ba8c7c8315';
+import { loadPlaces } from './places.js?v=ba8c7c8315';
+import { species } from './live.js?v=ba8c7c8315';
 
 const fold = s => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 let termsP = null;
@@ -29,8 +29,10 @@ export async function suggestions(q, facets = []) {
   if (f.length < 2) return [];
   const [T, P] = await Promise.all([loadTerms().catch(() => null), loadPlaces().catch(() => null)]);
   const out = [];
+  // map layers and base maps first, then words of titles, then the other facets
+  for (const x of facets) if (x.first && x.test(f)) out.push(x);
   if (T) for (const [t, n, shown] of prefixTerms(T.alpha, f, 6)) out.push({ group: 'Words in titles', label: shown, n, sub: `${fmt(n)} title${n === 1 ? '' : 's'}`, pick: { q: shown } });
-  for (const x of facets) if (x.test(f)) out.push(x);
+  for (const x of facets) if (!x.first && x.test(f)) out.push(x);
   if (P) {
     const hits = [];
     for (const r of P.rows) {

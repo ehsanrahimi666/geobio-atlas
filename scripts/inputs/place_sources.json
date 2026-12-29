@@ -19,6 +19,11 @@
   "sha256": "53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c",
   "licence": "public domain (Natural Earth)"
  },
+ "ne_10m_populated_places_simple.geojson": {
+  "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_populated_places_simple.geojson",
+  "sha256": "fd3fa867a320cbd5c5b6bb5bc550afeec2939fb2cef688e508007282a55ac42f",
+  "licence": "public domain (Natural Earth)"
+ },
  "Ecoregions2017.zip": {
   "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
   "sha256": "be36d6209e443038d02e309f0447c6e7f2a62f5fe60c605ffe90d064952f2a60",

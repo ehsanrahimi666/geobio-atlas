@@ -463,7 +463,8 @@ def marine(path):
 
 
 def ecoregions(shp_path):
-    """RESOLVE Ecoregions 2017, read with pyshp: [{eco_id, name, biome, realm, nnh, geom}]"""
+    """RESOLVE Ecoregions 2017, read with pyshp: [{eco_id, name, biome, realm, nnh, color, geom}]; color is the
+    biome colour of the source (field COLOR_BIO)."""
     import shapefile
     r = shapefile.Reader(shp_path, encoding="latin-1")
     fields = [f[0] for f in r.fields[1:]]
@@ -474,5 +475,6 @@ def ecoregions(shp_path):
             continue
         g = shape(sr.shape.__geo_interface__).simplify(0.01, preserve_topology=True)
         out.append({"eco_id": int(rec["ECO_ID"]), "name": rec["ECO_NAME"], "biome": rec["BIOME_NAME"],
-                    "realm": rec["REALM"], "nnh": rec["NNH_NAME"], "geom": g if g.is_valid else g.buffer(0)})
+                    "realm": rec["REALM"], "nnh": rec["NNH_NAME"], "color": rec["COLOR_BIO"],
+                    "geom": g if g.is_valid else g.buffer(0)})
     return out
